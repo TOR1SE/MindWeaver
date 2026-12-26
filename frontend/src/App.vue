@@ -220,7 +220,7 @@ function toggleInspector() {
   inspectorOpen.value = !inspectorOpen.value
   status.value = inspectorOpen.value
     ? '已展开右侧属性面板'
-    : '已收起右侧属性面板 · 点顶栏「◧ 格式」或「⋯」可再展开'
+    : '已收起右侧属性面板 · 点右边缘箭头或顶栏「◧ 面板」可再展开'
 }
 function showPanel(t: Tab) {
   inspectorOpen.value = true
@@ -799,7 +799,7 @@ function onSelect(id: string) {
   selectedId.value = id
   editLabel.value = findNode(task.value?.structure ?? null, id)?.label ?? ''
   tab.value = 'node'
-  if (!inspectorOpen.value) status.value = `已选中「${editLabel.value}」· 点顶栏「◧ 格式」展开节点详情`
+  if (!inspectorOpen.value) status.value = `已选中「${editLabel.value}」· 点右边缘箭头或顶栏「◧ 面板」展开节点详情`
 }
 function onToggle(id: string) {
   const s = new Set(collapsed.value)
@@ -1339,7 +1339,7 @@ onMounted(async () => {
         </div>
         <button class="tb" :class="{ on: inspectorOpen }"
                 :title="inspectorOpen ? '收起右侧属性面板' : '展开右侧属性面板'"
-                @click="toggleInspector">◧ <span>格式</span></button>
+                @click="toggleInspector">◧ <span>面板</span></button>
         <button class="share" @click="showAbout = true">分享</button>
       </div>
       <input ref="fileInput" type="file" class="hidden-file" :accept="uploadAccept" @change="onUpload" />
@@ -1542,6 +1542,8 @@ onMounted(async () => {
               <button @click="openModel">模型服务设置</button>
             </div>
           </div>
+          <button class="insp-collapse" :title="'收起右侧属性面板（右边缘箭头或顶栏 ◧ 面板 可再展开）'"
+                  @click="toggleInspector">»</button>
         </div>
         <!-- 节点详情与溯源 -->
         <template v-if="tab === 'node'">
@@ -2091,6 +2093,9 @@ onMounted(async () => {
       </div>
     </div>
 
+    <!-- 右栏收起后，右边缘常驻一个展开把手 -->
+    <button v-if="!inspectorOpen" class="insp-restore" title="展开右侧属性面板（节点 / 资料 / 网页搜索 / 知识库）"
+            @click="toggleInspector"><span class="insp-arrow">‹</span><span>属性面板</span></button>
     <footer class="statusbar">
       <span class="sb-grow"></span>
       <span class="sb-status" :title="status">{{ status }}</span>
@@ -2244,6 +2249,17 @@ input, textarea, select { font-family: inherit; color: var(--ink); }
 .inspector-tabs > button:hover, .tab-more:hover { background: #f2f3f5; color: var(--ink); border: 0; }
 .inspector-tabs > button.on { background: #f0eeff; color: #6a5cf0; font-weight: 600; }
 .inspector-tabs .dropdown { flex: none; }
+.inspector-tabs > button.insp-collapse { flex: none; width: 24px; min-width: 24px; padding: 5px 0; font-size: 14px;
+  line-height: 1; color: #8a9099; border-left: 1px solid var(--line); border-radius: 0 6px 6px 0; background: transparent; }
+.inspector-tabs > button.insp-collapse:hover { background: #f2f3f5; color: #1f2329; border-left-color: var(--line); }
+/* 右栏收起后的边缘展开把手 */
+.insp-restore { position: fixed; right: 0; top: 46%; transform: translateY(-50%); z-index: 30;
+  display: flex; flex-direction: column; align-items: center; gap: 5px; width: 26px; padding: 10px 0;
+  background: #fff; border: 1px solid var(--line); border-right: 0; border-radius: 8px 0 0 8px;
+  box-shadow: -2px 2px 10px rgba(15,23,42,.08); color: #5b4bd6; font-size: 11px; letter-spacing: 1px;
+  writing-mode: vertical-rl; }
+.insp-restore:hover { background: #f0eeff; border-color: #dcd9fb; border-right: 0; color: #4c3fd0; }
+.insp-arrow { writing-mode: horizontal-tb; font-size: 13px; line-height: 1; }
 .tab-more { padding: 6px 6px; }
 h3 { font-size: 12px; margin: 14px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-weight: 600; }
 h3:first-child { margin-top: 0; }
