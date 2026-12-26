@@ -61,26 +61,135 @@ const showZoomMenu = ref(false)
 const showMiniMap = ref(false)
 const zoomLabel = ref('100%')
 const canvasRef = ref<InstanceType<typeof MindMapCanvas> | null>(null)
-/** 底部标签栏是真实控件：＋ 新建空白视图，✕ 关闭当前视图，均不删服务端数据、不触发生成。 */
+/** 底部多标签页（XMind 式）：每个标签承载一张导图，＋ 新开空白标签，✕ 只关标签，不动其它标签、不删服务端数据、不触发生成。 */
+interface DocTab { key: string; taskId: string | null; title: string }
+/** 当前标签是否无导图可显示（空白标签 / 全部标签已关闭）。 */
 const viewClosed = ref(false)
+const docTabs = ref<DocTab[]>([])
+const activeKey = ref('')
+const TABS_STORE = 'mw.docTabs.v1'
+let tabSeq = 0
+function tabKey(): string { return `doc-${Date.now().toString(36)}-${++tabSeq}` }
+const GENERIC_TITLES = new Set(['中心主题', '主题', '未命名', '未命名导图', '思维导图', '根节点', 'root', 'mindmap'])
+function tabTitleOf(r: TaskData): string {
+  const root = (r.structure?.label ?? '').trim()
+  if (root && !GENERIC_TITLES.has(root)) return root
+  const t = r.params?.topic ?? r.params?.title ?? ''
+  const topic = typeof t === 'string' ? t.trim() : ''
+  if (topic) return topic
+  const src = String(r.source ?? '').replace(/^(AI\s*主题生成|AI\s*文档分析|知识点导图|导入)[:：]\s*/, '').trim()
+  return src || root || '未命名导图'
+}
+function saveTabs() {
+  try {
+    localStorage.setItem(TABS_STORE, JSON.stringify({
+      activeKey: activeKey.value,
+      tabs: docTabs.value.filter(t => t.taskId).map(t => ({ key: t.key, taskId: t.taskId, title: t.title })),
+    }))
+  } catch { /* 隐私模式等场景忽略持久化失败 */ }
+}
+function registerTab(r: TaskData) {
+  const title = tabTitleOf(r)
+  const exist = docTabs.value.find(t => t.taskId === r.id)
+  if (exist) {
+    exist.title = title
+    activeKey.value = exist.key
+  } else {
+    // 当前处在空白标签时，就地承载这张新导图；否则新开一个标签，已有标签原封不动保留
+    const cur = docTabs.value.find(t => t.key === activeKey.value)
+    if (cur && !cur.taskId) {
+      cur.taskId = r.id
+      cur.title = title
+      activeKey.value = cur.key
+    } else {
+      const k = tabKey()
+      docTabs.value.push({ key: k, taskId: r.id, title })
+      activeKey.value = k
+    }
+  }
+  viewClosed.value = false
+  saveTabs()
+}
 const promptRef = ref<HTMLInputElement | null>(null)
 function newDocument() {
+  const k = tabKey()
+  docTabs.value.push({ key: k, taskId: null, title: '新导图' })
+  activeKey.value = k
   viewClosed.value = true
+  selectedId.value = null
   aiPrompt.value = ''
   showGuide.value = true
   showOutline.value = false
-  status.value = '已新建空白导图 · 在上方写一句主题后点「生成导图」（不会自动生成）'
+  saveTabs()
+  status.value = '已新建标签页 · 其它标签里的导图仍然保留；在上方写一句主题后点「生成导图」（不会自动生成）'
   void nextTick(() => promptRef.value?.focus())
 }
-function closeDocument() {
-  viewClosed.value = true
-  selectedId.value = null
-  showOutline.value = false
-  status.value = '已关闭当前导图视图 · 数据未删除，点「＋」新建或刷新恢复最近导图'
+async function loadTab(t: DocTab, label = '') {
+  const from = label ? `已关闭「${label}」，切换到` : '已切换到'
+  if (!t.taskId) {
+    viewClosed.value = true
+    selectedId.value = null
+    showOutline.value = false
+    status.value = `当前为空白导图「${t.title}」· 其它标签仍在；写一句主题后点「生成导图」（不会自动生成）`
+    return
+  }
+  if (task.value?.id === t.taskId && !viewClosed.value) {
+    status.value = `${from}「${t.title}」`
+    return
+  }
+  busy.value = true
+  try {
+    const r = await getTask(t.taskId)
+    t.title = tabTitleOf(r)
+    applyTask(r)
+    activeSid.value = ''
+    chatMessages.value = []
+    try {
+      const conv = await taskConversation(r.id)
+      if (!genConversation.value.length && conv.conversation?.length) genConversation.value = conv.conversation
+      if (conv.chat_session_id) {
+        activeSid.value = conv.chat_session_id
+        const s = await chatSession(conv.chat_session_id)
+        chatMessages.value = s.messages ?? []
+      }
+    } catch { /* 早期任务没有会话记录，导图本身已加载 */ }
+    status.value = `${from}「${t.title}」：${r.metrics.node_count} 个节点，${r.references?.length ?? 0} 条参考链接`
+  } catch (e) { status.value = `标签「${t.title}」加载失败：${msg(e)}` }
+  finally { busy.value = false }
+}
+function activateTab(t: DocTab, label = '') {
+  activeKey.value = t.key
+  saveTabs()
+  void loadTab(t, label)
+}
+function selectTab(key: string) {
+  if (key === activeKey.value) return
+  const t = docTabs.value.find(x => x.key === key)
+  if (t) activateTab(t)
+}
+function closeTab(key: string) {
+  const i = docTabs.value.findIndex(t => t.key === key)
+  if (i < 0) return
+  const closing = docTabs.value[i]
+  docTabs.value.splice(i, 1)
+  if (activeKey.value !== key) { saveTabs(); return }
+  // 关的是当前标签：优先切到右边相邻标签，其次左边；一个都不剩则回到空白页
+  const next = docTabs.value[Math.min(i, docTabs.value.length - 1)]
+  activeKey.value = ''
+  if (!next) {
+    viewClosed.value = true
+    selectedId.value = null
+    showOutline.value = false
+    saveTabs()
+    status.value = `已关闭「${closing.title}」· 导图数据仍保存在服务端，刷新页面可恢复`
+    return
+  }
+  activateTab(next, closing.title)
 }
 function openDocument() {
-  viewClosed.value = false
-  status.value = '已打开最近一次导图'
+  const t = [...docTabs.value].reverse().find(x => x.taskId)
+  if (t) activateTab(t)
+  else void restoreLatestTask(true)
 }
 
 const outlineRows = computed(() => {
@@ -604,6 +713,7 @@ async function onImport(e: Event) {
 function applyTask(r: TaskData) {
   task.value = r
   viewClosed.value = false
+  registerTab(r)
   selectedId.value = null
   collapsed.value = new Set()
   history.value = []
@@ -1072,13 +1182,33 @@ watch(shape, async (s) => {
   } catch (e) { status.value = '图型切换失败：' + msg(e) }
   finally { busy.value = false }
 })
-// ---- 刷新恢复：只加载最近一次已保存的导图，绝不自动触发生成 ----
-async function restoreLatestTask() {
+// ---- 刷新恢复：按上次打开的多标签恢复（无效任务自动剔除），绝不自动触发生成 ----
+async function restoreLatestTask(fromUser = false) {
   try {
     const list = await listTasks()
     if (!list.length) {
-      status.value = '欢迎使用：在上方写一句主题后点「生成导图」即可开始（刷新不会自动生成）'
+      if (!docTabs.value.length)
+        status.value = '欢迎使用：在上方写一句主题后点「生成导图」即可开始（刷新不会自动生成）'
       return
+    }
+    const valid = new Set(list.map(t => t.id))
+    if (!fromUser) {
+      try {
+        const raw = JSON.parse(localStorage.getItem(TABS_STORE) || 'null') as
+          { activeKey?: string; tabs?: Array<{ key?: string; taskId?: string; title?: string }> } | null
+        const tabs: DocTab[] = (raw?.tabs ?? [])
+          .filter(t => t?.taskId && valid.has(String(t.taskId)))
+          .map(t => ({ key: String(t.key || tabKey()), taskId: String(t.taskId), title: String(t.title || '未命名导图') }))
+        if (tabs.length) {
+          docTabs.value = tabs
+          const want = tabs.find(t => t.key === raw?.activeKey) ?? tabs[0]
+          activeKey.value = want.key
+          await loadTab(want)
+          status.value = `已恢复 ${tabs.length} 个标签页：${tabs.map(t => `「${t.title}」`).join('、')}；` +
+            `新导图点底部「＋」（不会自动生成）`
+          return
+        }
+      } catch { /* 本地记录损坏则回落为只恢复最近一次导图 */ }
     }
     const r = await getTask(list[0].id)
     applyTask(r)
@@ -1099,6 +1229,15 @@ async function restoreLatestTask() {
     status.value = '未找到可恢复的导图，请在上方写主题后点「生成导图」：' + msg(e)
   }
 }
+
+// 根节点改名时同步标签标题；标签增删改标题都自动持久化
+watch(() => task.value?.structure?.label, v => {
+  const label = (v ?? '').trim()
+  if (!label || GENERIC_TITLES.has(label)) return
+  const t = docTabs.value.find(x => x.key === activeKey.value)
+  if (t && t.taskId && t.title !== label) t.title = label
+})
+watch(docTabs, saveTabs, { deep: true })
 
 onMounted(async () => {
   await loadKnowledge()
@@ -1339,14 +1478,14 @@ onMounted(async () => {
           </span>
         </div>
         <div v-if="viewClosed || !task" class="empty-canvas">
-          <b>{{ viewClosed ? '空白工作台' : '还没有导图' }}</b>
-          <p v-if="viewClosed">当前导图视图已关闭/新建，数据没有删除。在上方写一句主题后点「生成导图」即可出图；刷新页面会恢复最近一次已保存的导图，不会自动生成。</p>
+          <b>{{ viewClosed ? '空白导图标签页' : '还没有导图' }}</b>
+          <p v-if="viewClosed">这是一个新的空白标签页，<b>其它标签里的导图仍然保留</b>，点底部对应标签即可切回。在上方写一句主题后点「生成导图」即可出图，不会自动生成。</p>
           <template v-else>
-            <p>在上方「✦ AI 生成」条写一句主题或提示词，点「生成导图」开始；刷新页面只会恢复上次导图，不会自动生成。</p>
+            <p>在上方「✦ AI 生成」条写一句主题或提示词，点「生成导图」开始；刷新页面只会恢复上次打开的标签页，不会自动生成。</p>
             <p class="hint">也可以在「导入 ⌄」里上传文档、粘贴材料或导入已有导图。</p>
           </template>
-          <div v-if="viewClosed && task" class="btns">
-            <button @click="openDocument">↩ 打开最近导图</button>
+          <div v-if="viewClosed && docTabs.some(t => t.taskId)" class="btns">
+            <button @click="openDocument">↩ 打开最近的导图</button>
           </div>
         </div>
         <MindMapCanvas v-else :nodes="nodes" :edges="edges" :selected-id="selectedId"
@@ -1922,10 +2061,14 @@ onMounted(async () => {
     </div>
 
     <footer class="statusbar">
-      <div v-if="!viewClosed" class="tab-chip">思维导图
-        <button class="chip-close" title="关闭当前导图视图（数据不删除）" @click="closeDocument">✕</button>
+      <div class="doc-tabs">
+        <div v-for="t in docTabs" :key="t.key" class="tab-chip" :class="{ on: t.key === activeKey }"
+             :title="`${t.title}${t.taskId ? '' : '（空白）'}`" @click="selectTab(t.key)">
+          <span class="tab-name">{{ t.title }}</span>
+          <button class="chip-close" title="关闭这个标签（数据不删除）" @click.stop="closeTab(t.key)">✕</button>
+        </div>
+        <button class="sb-add" :class="{ on: viewClosed }" title="新建空白导图标签（写主题后手动生成）" @click="newDocument">＋</button>
       </div>
-      <button class="sb-add" :class="{ on: viewClosed }" title="新建空白导图（写主题后手动生成）" @click="newDocument">＋</button>
       <span class="sb-grow"></span>
       <span class="sb-status" :title="status">{{ status }}</span>
       <button class="sb" @click="showOutline = !showOutline">☰ 大纲</button>
@@ -2197,10 +2340,19 @@ button.star { background: #fff8ed; border-color: #fce7c3; color: #b45309; font-w
 /* 底部状态栏 */
 .statusbar { height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px;
   background: #fff; border-top: 1px solid var(--line); font-size: 11px; color: #8a9099; }
-.tab-chip { background: #f2f3f5; border-radius: 6px 6px 0 0; padding: 7px 10px; font-size: 11px; color: var(--ink); }
-.tab-chip span, .chip-close { color: #b2b8c0; margin-left: 6px; border: 0; background: transparent;
-  padding: 0 3px; font-size: 11px; line-height: 1; }
-.chip-close:hover { color: #dc2626; background: transparent; border: 0; }
+.doc-tabs { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 52vw;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; padding-top: 4px; }
+.doc-tabs::-webkit-scrollbar { height: 3px; }
+.doc-tabs::-webkit-scrollbar-thumb { background: #d8dbe0; border-radius: 2px; }
+.tab-chip { display: flex; align-items: center; gap: 4px; flex: none; max-width: 184px; cursor: pointer;
+  background: #f2f3f5; border-radius: 6px 6px 0 0; padding: 7px 8px 7px 11px; font-size: 11px; color: #6b7280;
+  border: 1px solid transparent; border-bottom: 0; transition: background .12s, color .12s; }
+.tab-chip:hover { background: #e9ebef; color: var(--ink); }
+.tab-chip.on { background: #fff; color: var(--ink); font-weight: 600; border-color: var(--line); box-shadow: 0 -1px 0 #6a5cf0 inset; }
+.tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.chip-close { color: #b2b8c0; flex: none; border: 0; background: transparent;
+  padding: 0 3px; font-size: 11px; line-height: 1; border-radius: 3px; }
+.chip-close:hover { color: #dc2626; background: #fdecec; border: 0; }
 .sb-add.on { background: #f0eeff; color: #6a5cf0; }
 .sb-add, .sb { border: 0; background: transparent; color: #8a9099; font-size: 11px; padding: 5px 8px; border-radius: 5px; }
 .sb-add:hover, .sb:hover { background: #f2f3f5; color: var(--ink); border: 0; }
