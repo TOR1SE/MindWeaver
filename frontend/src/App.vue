@@ -20,7 +20,7 @@ import type {
   RefWrite, ReportData, SourceDiagnostic, StageEvent, TaskData,
 } from './types'
 
-type Tab = 'node' | 'knowledge' | 'web' | 'refs' | 'practice' | 'report' | 'chat'
+type Tab = 'node' | 'knowledge' | 'web' | 'refs' | 'practice' | 'report' | 'chat' | 'stats'
 type Fmt = 'svg' | 'markdown' | 'json' | 'references/markdown' | 'report/markdown' | 'radar'
 
 // 导出元信息：文件名后缀、扩展名、MIME 与提示文案
@@ -45,6 +45,53 @@ type PickerWindow = Window & {
 
 const exportBusy = ref(false)
 
+// ---- 洗炼后的界面状态：冗余功能收进下拉 / 折叠，能力不删 ----
+const assistantOpen = ref(true)
+const showGuide = ref(true)
+const showInsert = ref(false)
+const showImportMenu = ref(false)
+const showExportMenu = ref(false)
+const showParams = ref(false)
+const showMore = ref(false)
+const showAbout = ref(false)
+const showOutline = ref(false)
+const showZoomMenu = ref(false)
+const showMiniMap = ref(false)
+const zoomLabel = ref('100%')
+const canvasRef = ref<InstanceType<typeof MindMapCanvas> | null>(null)
+
+const outlineRows = computed(() => {
+  const rows: { id: string; label: string; depth: number }[] = []
+  const walk = (n: MindNode, depth: number) => {
+    rows.push({ id: n.id, label: n.label, depth })
+    for (const c of n.children ?? []) walk(c, depth + 1)
+  }
+  if (task.value?.structure) walk(task.value.structure, 0)
+  return rows
+})
+function closeMenus() {
+  showInsert.value = false; showImportMenu.value = false; showExportMenu.value = false
+  showParams.value = false; showMore.value = false; showZoomMenu.value = false
+}
+function menu(name: 'insert' | 'import' | 'export' | 'params' | 'more' | 'zoom') {
+  const states = { insert: showInsert, import: showImportMenu, export: showExportMenu,
+                   params: showParams, more: showMore, zoom: showZoomMenu }
+  const was = states[name].value
+  closeMenus()
+  states[name].value = !was
+}
+function zoomStep(f: number) { canvasRef.value?.stepZoom(f); showZoomMenu.value = false }
+function zoomFit() { canvasRef.value?.fitView(); showZoomMenu.value = false }
+function zoomReset() { canvasRef.value?.focusRoot(); showZoomMenu.value = false }
+function onRootCapture(e: MouseEvent) {
+  const t = e.target as HTMLElement | null
+  if (!t?.closest?.('.dropdown')) closeMenus()
+}
+function copyProjectLink() {
+  void navigator.clipboard?.writeText('https://github.com/jhinih/MindWeaver')
+  status.value = '项目链接已复制'
+}
+
 const path = ref('')
 const showLocalSources = ref(false)
 const title = ref('')
@@ -65,7 +112,7 @@ const future = ref<string[]>([])
 const status = ref('准备就绪')
 const busy = ref(false)
 const editLabel = ref('')
-const tab = ref<Tab>('chat')
+const tab = ref<Tab>('node')
 let custom = 0
 
 // AI 知识点与参考链接
@@ -104,7 +151,7 @@ const aiPrompt = ref('')
 const deep = ref(false)
 const aiStages = ref<StageEvent[]>([])
 const genConversation = ref<ConversationTurn[]>([])
-const showGenChat = ref(true)
+const showGenChat = ref(false)
 // 生成初始阶段：把四段式各阶段当成对话节点，随 SSE 逐条流式出现
 const genStreaming = ref(false)
 const genStreamError = ref('')
@@ -243,7 +290,7 @@ async function uncollect(h: ExternalHit) {
   } catch (e) { status.value = '取消收藏失败：' + msg(e) }
 }
 async function showGenerationChat() {
-  tab.value = 'chat'
+  assistantOpen.value = true
   showGenChat.value = true
   if (task.value && !genConversation.value.length) {
     try { genConversation.value = (await taskConversation(task.value.id)).conversation }
@@ -918,7 +965,7 @@ async function sendChat(text?: string) {
   finally { chatBusy.value = false }
 }
 function quickChat(text: string) {
-  tab.value = 'chat'
+  assistantOpen.value = true
   chatInput.value = text
   void sendChat(text)
 }
@@ -1020,100 +1067,202 @@ onMounted(async () => {
   await restoreLatestTask()
 })
 </script>
-
 <template>
-  <div class="app">
-    <header class="top">
-      <div class="brand">MindWeaver <span>基于大模型的多源资料结构化导图生成与可视化编辑系统</span></div>
-      <div class="tools">
-        <label>图型
-          <select v-model="shape" class="sel">
-            <option value="mindmap">思维导图</option>
-            <option value="flowchart">流程图</option>
-            <option value="fishbone">鱼骨图</option>
-          </select>
-        </label>
-        <label>去重 <input v-model.number="threshold" type="number" step="0.05" min="0" max="1" class="num" /></label>
-        <label>迭代 <input v-model.number="iterations" type="number" min="0" max="300" class="num" /></label>
-        <span class="param-tip">生成参数</span>
+  <div class="app" @click.capture="onRootCapture">
+    <header class="topbar">
+      <button class="icon-btn" :class="{ on: assistantOpen }" title="AI 智能体面板" @click="assistantOpen = !assistantOpen">☰</button>
+      <div class="doc-title">思维导图 <span class="star">☆</span></div>
+      <span class="brand-full" title="MindWeaver 基于大模型的多源资料结构化导图生成与可视化编辑系统">MindWeaver · 基于大模型的多源资料结构化导图生成与可视化编辑系统</span>
+      <span class="tb-sep"></span>
+      <div class="tb-group">
+        <button class="tb" :disabled="!task" title="选中中心主题" @click="onSelect('root')">▣ <span>中心主题</span></button>
+        <button class="tb" :disabled="!selected" title="在选中节点下新增分支" @click="addChild">⊕ <span>分支主题</span></button>
+        <span class="tb-sep slim"></span>
+        <button class="tb" :disabled="!task || !history.length" title="撤销" @click="undo">↶</button>
+        <button class="tb" :disabled="!task || !future.length" title="重做" @click="redo">↷</button>
+        <button class="tb" :disabled="!task" title="重新布局" @click="relayout">⌗ <span>重新布局</span></button>
+        <div class="dropdown">
+          <button class="tb" @click="menu('insert')">插入 <span class="caret">⌄</span></button>
+          <div v-if="showInsert" class="menu" @click="closeMenus">
+            <div class="menu-title">编辑</div>
+            <button :disabled="!selected" @click="addChild">⊕ 新增子节点</button>
+            <button :disabled="!selected || selected.id === 'root'" @click="remove">✕ 删除节点</button>
+            <button :disabled="!selected" @click="rename">✎ 保存标签修改</button>
+            <button :disabled="!selected || !linkKid" @click="linkToNode">⌁ 关联知识点</button>
+            <div class="menu-title">视图</div>
+            <button :disabled="!task" @click="relayout">⌗ 重新布局</button>
+            <button @click="showMiniMap = !showMiniMap">{{ showMiniMap ? '隐藏' : '显示' }}全图导航</button>
+            <button @click="showOutline = true">☰ 打开大纲</button>
+          </div>
+        </div>
       </div>
-      <div class="model-tools">
-        <span class="badge" :class="model?.configured ? 'on' : 'off'">
-          {{ model?.configured ? '模型已配置' : '未配置模型' }}
-        </span>
-        <button @click="openModel">模型服务</button>
+      <span class="tb-grow"></span>
+      <div class="tb-group right">
+        <div class="dropdown">
+          <button class="tb" @click="menu('import')">导入 <span class="caret">⌄</span></button>
+          <div v-if="showImportMenu" class="menu" @click="closeMenus">
+            <div class="menu-title">资料与导图</div>
+            <button @click="fileInput?.click()">📄 上传文档</button>
+            <button @click="showText = true">✎ 粘贴材料</button>
+            <button @click="importInput?.click()">⇲ 导入导图</button>
+            <button @click="showLocalSources = !showLocalSources">{{ showLocalSources ? '收起' : '展开' }}本地资料条</button>
+            <button :disabled="busy" @click="aiAnalyzeCurrent">✦ AI 分析当前资料</button>
+            <button :disabled="busy" @click="generateKnowledge(null)">◈ 知识点导图</button>
+          </div>
+        </div>
+        <div class="dropdown">
+          <button class="tb" @click="menu('export')">导出 <span class="caret">⌄</span></button>
+          <div v-if="showExportMenu" class="menu" @click="closeMenus">
+            <div class="menu-title">选择保存位置后下载</div>
+            <button :disabled="!task || exportBusy" @click="doExport('svg')">SVG 矢量图</button>
+            <button :disabled="!task || exportBusy" @click="doExport('markdown')">Markdown 大纲</button>
+            <button :disabled="!task || exportBusy" @click="doExport('references/markdown')">参考链接清单</button>
+            <button :disabled="!task || exportBusy" @click="doExport('report/markdown')">五维评测报告</button>
+            <button :disabled="!task || exportBusy" @click="doExport('radar')">五维雷达图</button>
+            <button :disabled="!task || exportBusy" @click="doExport('json')">JSON 任务数据</button>
+          </div>
+        </div>
+        <div class="dropdown">
+          <button class="tb" @click="menu('params')">⚙ <span>生成参数</span></button>
+          <div v-if="showParams" class="menu params">
+            <div class="menu-title">生成参数</div>
+            <label class="menu-field">图型
+              <select v-model="shape" class="sel wide">
+                <option value="mindmap">思维导图</option>
+                <option value="flowchart">流程图</option>
+                <option value="fishbone">鱼骨图</option>
+              </select>
+            </label>
+            <label class="menu-field">去重阈值<input v-model.number="threshold" type="number" step="0.05" min="0" max="1" class="num wide" /></label>
+            <label class="menu-field">布局迭代<input v-model.number="iterations" type="number" min="0" max="300" class="num wide" /></label>
+            <p class="hint">参数只影响下一次「解析生成」；AI 一句话生成走四段式链路。</p>
+          </div>
+        </div>
+        <button class="tb" @click="openModel">模型服务</button>
+        <button class="share" @click="showAbout = true">分享</button>
       </div>
+      <input ref="fileInput" type="file" class="hidden-file" :accept="uploadAccept" @change="onUpload" />
+      <input ref="importInput" type="file" class="hidden-file" :accept="importAccept" @change="onImport" />
     </header>
-
     <main class="body">
-      <aside class="left panel">
-        <h3>任务信息</h3>
-        <div class="kv"><span>资料</span><b>{{ task?.source ?? '—' }}</b></div>
-        <div class="kv"><span>任务 ID</span><b>{{ task?.id ?? '—' }}</b></div>
-        <div class="kv"><span>图型</span><b>{{ metrics?.shape ?? '—' }}</b></div>
-        <h3>AI 生成</h3>
-        <div class="metrics">
-          <div><span>生成方式</span><b>{{ generation ? (generation.mode === 'model' ? '四段式模型' : '本地兜底') : '—' }}</b></div>
-          <div><span>模型</span><b>{{ generation?.model || '—' }}</b></div>
-          <div><span>参考链接</span><b>{{ generation?.reference_mode === 'ai_live' ? '网页搜索 ' + (generation?.external?.returned ?? 0) + ' 条（国内 ' + (generation?.external?.domestic_hits ?? 0) + '）/ 覆盖 ' + Math.round((generation?.external?.coverage ?? 0) * 100) + '%' : (generation ? '本轮无网页资料' : '—') }}</b></div>
-          <div><span>引文核验</span><b>{{ generation ? generation.quoted_nodes + ' 处 / ' + generation.quote_coverage : '—' }}</b></div>
-          <div><span>耗时</span><b>{{ generation ? generation.elapsed + 's' : '—' }}</b></div>
+      <aside v-if="assistantOpen" class="assistant">
+        <div class="assistant-head">
+          <span class="a-logo">✦</span><b>智能体</b>
+          <span class="a-sub">编辑导图 / 先聊一聊</span>
+          <label class="chk" title="深度思考模型"><input v-model="chatDeep" type="checkbox" /> 深度</label>
         </div>
-        <div v-if="generation || genStreaming" class="gen-mini">
-          <span class="tag live" v-if="liveHits.length">收到 {{ liveHits.length }} 条（国内信源 {{ domesticHitCount }} 条，优先）· 已挂 {{ liveExternal?.attached ?? 0 }} 处 · 覆盖 {{ liveExternal?.covered_nodes ?? 0 }}/{{ liveExternal?.node_count ?? 0 }} 节点</span>
-          <span class="tag live" v-if="genStreaming">● 四段式生成中，对话页实时显示各阶段（{{ genConversation.length }} 节点）</span>
-          <button class="mini" @click="showGenerationChat">{{ genStreaming ? '查看流式生成对话' : '查看生成对话' }}（{{ genConversation.length }} 节点）</button>
+        <div class="assistant-scroll">
+          <div v-if="showGuide" class="guide-card">
+            <b>智能体的两种用法</b>
+            <p>1　编辑导图：让智能体补充内容、展开思路或调整样式。</p>
+            <p>2　或者先聊一聊：开启讨论模式，只讨论，不修改导图。</p>
+            <div class="guide-foot"><span class="dots"><i></i><i></i><i></i></span><button class="mini" @click="showGuide = false">跳过</button></div>
+          </div>
+          <div class="gen-chat-card" :class="{ streaming: genStreaming }">
+            <div class="gen-chat-head">
+              <b>生成导图的对话（{{ genConversation.length }} 节点）</b>
+              <span v-if="genStreaming" class="gen-live"><i></i> 正在流式生成</span>
+              <span v-else-if="genStreamError" class="gen-state bad">未完成</span>
+              <span v-else-if="genConversation.length" class="gen-state ok">已完成</span>
+              <button class="mini" @click="showGenChat = !showGenChat">{{ showGenChat ? '收起' : '展开' }}</button>
+            </div>
+            <p class="hint" v-if="showGenChat && genStartInfo">
+              主题「{{ genStartInfo.topic }}」· {{ genStartInfo.shape }} ·
+              {{ genStartInfo.deep ? '深度思考' : '标准模式' }} ·
+              {{ genStartInfo.has_material ? '含上传/粘贴材料' : '纯提示词' }} ·
+              {{ genStartInfo.stages.join(' → ') }}
+            </p>
+            <div v-if="showGenChat" class="gen-chat" ref="genChatEl">
+              <div v-for="(t, i) in genConversation" :key="i" class="gen-bubble"
+                   :class="[t.role, { streaming: genStreaming && i === genConversation.length - 1 }]">
+                <span class="stage-chip">{{ t.stage }}</span>
+                <span class="turn-time" v-if="t.elapsed">{{ t.elapsed }}s</span>
+                <div class="bubble-text">{{ t.content }}</div>
+              </div>
+              <p v-if="!genConversation.length" class="hint">等待生成开始…</p>
+            </div>
+            <div v-if="genStreamError" class="gen-error">
+              <span>本轮未完成：{{ genStreamError }}</span>
+              <button class="mini" :disabled="busy" @click="retryGenerate">重试生成</button>
+            </div>
+            <p class="hint" v-if="showGenChat">下方会话已自动带上本次生成结果，可直接继续多轮追问。</p>
+          </div>
+          <details class="fold">
+            <summary>会话与上下文</summary>
+            <div class="btns">
+              <button class="primary" @click="newSession">＋ 新会话</button>
+              <button :disabled="!activeSid" @click="deleteChat">删除会话</button>
+            </div>
+            <select v-model="activeSid" class="sel wide" @change="selectSession(activeSid)">
+              <option value="">选择会话…</option>
+              <option v-for="s in sessions" :key="s.id" :value="s.id">{{ s.title }}（{{ s.n ?? 0 }} 条）</option>
+            </select>
+            <p class="hint">每轮自动带上：最新导图大纲（带节点 id）＋ 选中节点的说明/原文片段/参考链接/知识点 ＋ 最近 12 条历史消息。</p>
+          <div class="chat-context" v-if="chatContext">
+            <b>本轮上下文</b>
+            <p class="hint">模型 {{ chatContext.model }} · 大纲 {{ chatContext.outline_nodes }} 节点 · 历史 {{ chatContext.history_turns }} 条 · 图型 {{ chatContext.shape }}</p>
+            <p class="hint" v-if="chatContext.rebound">会话原先绑定的是另一张导图，本轮已自动改绑到当前画布导图</p>
+            <p class="hint" v-if="chatContext.node_label">选中节点：{{ chatContext.node_label }}（{{ chatContext.node_id }}）</p>
+            <p class="hint" v-if="chatContext.live_hits">本轮网页实时资料 {{ chatContext.live_hits }} 条（国内 {{ chatContext.live_domestic }} 条优先），答复以网络最新资料为主，知识库/本地资料只作印证</p>
+            <details v-if="chatContext.live_material" class="live-details">
+              <summary>查看本轮网页最新资料</summary>
+              <p class="snippet">{{ chatContext.live_material }}</p>
+            </details>
+            <p class="snippet" v-if="chatContext.node_material">{{ chatContext.node_material }}</p>
+            <p class="hint" v-else>未选中节点，本轮按整张导图作答</p>
+          </div>
+          </details>
+          <div class="chat-log">
+            <div v-for="m in chatMessages" :key="m.id" class="bubble" :class="m.role">
+              <b>{{ m.role === 'user' ? '我' : 'AI' }}</b>
+              <div class="bubble-text">{{ m.content }}</div>
+              <span v-if="m.patch" class="tag">含 {{ m.patch.operations.length }} 条导图修改建议</span>
+            </div>
+            <p v-if="!chatMessages.length" class="hint">还没有消息。选中画布节点后问一句，或点下方快捷指令。</p>
+          </div>
+          <div v-if="lastPatch" class="card">
+            <b>导图修改建议（{{ lastPatch.patch.operations.length }} 条）</b>
+            <ul><li v-for="(op, i) in lastPatch.patch.operations" :key="i">{{ op.op }} · {{ op.label ?? op.id ?? op.parent }}</li></ul>
+            <p class="hint" v-if="selectedId">新增分支会挂到选中节点 {{ selectedId }} 下，并自动触发网页搜索补齐最新资料</p>
+            <p class="hint" v-else>未选中节点时新增分支挂到根节点；应用后仍会为每个节点补网页资料</p>
+            <button class="primary" :disabled="chatBusy" @click="applyChat">应用修改到当前导图</button>
+          </div>
+          <p class="hint" :class="chatMsg.includes('失败') ? 'bad' : 'ok'">{{ chatMsg }}</p>
+          <p v-if="model?.configured !== true" class="hint bad">模型未配置：AI 对话不可用，请先在「模型服务」里填配置。</p>
         </div>
-        <details v-if="generation" class="stage-details">
-          <summary>四段式阶段记录（{{ generation.stages?.length ?? 0 }}）</summary>
-          <ul class="log">
-            <li v-for="(s, i) in generation.stages" :key="i">{{ s.stage }} · {{ s.detail }}</li>
-          </ul>
-        </details>
-        <h3>布局质量</h3>
-        <div v-if="metrics" class="metrics">
-          <div><span>节点 / 边</span><b>{{ metrics.node_count }} / {{ metrics.edge_count }}</b></div>
-          <div><span>重叠对数</span><b>{{ metrics.overlap_pairs }}</b></div>
-          <div><span>交叉边</span><b>{{ metrics.crossing_edges }}</b></div>
-          <div><span>画布利用率</span><b>{{ metrics.canvas_utilization }}</b></div>
+        <div class="assistant-input">
+          <details class="fold quick">
+            <summary>快捷指令</summary>
+            <div class="btns">
+              <button class="mini" @click="quickChat('请解释这个节点，并说明它的原文依据与参考链接')">解释选中节点</button>
+              <button class="mini" @click="quickChat('在选中节点下补充两个子分支（add 的 parent 用选中节点 id），并为新增节点实时网页搜索最新资料，输出 mindmap-patch 补丁')">扩充分支</button>
+              <button class="mini" @click="quickChat('这张导图分了哪些方向？各举一个关键节点')">梳理全图</button>
+            </div>
+          </details>
+          <div class="chat-input">
+            <textarea v-model="chatInput" rows="2" placeholder="围绕当前导图连续追问…（Enter 发送）"
+                      @keyup.enter.exact.prevent="sendChat()"></textarea>
+            <div class="btns">
+              <button class="primary" :disabled="chatBusy || model?.configured !== true" @click="sendChat()">发送</button>
+              
+            </div>
+          </div>
         </div>
-        <h3>可核验覆盖</h3>
-        <div v-if="metrics" class="metrics">
-          <div><span>引用覆盖率</span><b>{{ metrics.reference_coverage ?? 0 }}</b></div>
-          <div><span>知识点覆盖率</span><b>{{ metrics.knowledge_coverage ?? 0 }}</b></div>
-          <div><span>参考链接</span><b>{{ taskRefs.length }} 条</b></div>
-          <div><span>知识点命中</span><b>{{ task?.knowledge_hits?.length ?? 0 }} 处</b></div>
-        </div>
-        <h3>知识库</h3>
-        <p class="hint">{{ kbStats.knowledge_count ?? 0 }} 个知识点 · {{ kbStats.direction_count ?? 0 }} 个方向 ·
-          {{ kbStats.reference_link_count ?? 0 }} 条参考链接 · {{ kbStats.reference_project_count ?? 0 }} 个课程参考项目</p>
-        <h3>节点合并日志</h3>
-        <p class="hint">{{ task?.merge_log?.length ? `合并 ${task.merge_log.length} 个近似节点` : '无近似节点合并' }}</p>
-        <ul v-if="task?.merge_log?.length" class="log">
-          <li v-for="(m, i) in task.merge_log" :key="i">{{ m.label }} → {{ m.kept }}（{{ m.score }}）</li>
-        </ul>
       </aside>
-
       <section class="center">
-        <div class="source-bar">
-          <span class="sb-step">① AI 生成</span>
+        <div class="generate-bar">
+          <span class="gb-label">✦ AI 生成</span>
           <input v-model="aiPrompt" class="prompt-in"
                  placeholder="写一句主题/提示词，例如：用思维导图讲清 MCP 协议与 Agent 记忆"
                  title="写一句主题即可出图；生成时自动网页搜索参考资料并挂到节点"
                  @keyup.enter="aiFromPrompt" />
-          <button class="primary" :disabled="busy" @click="aiFromPrompt">
-            {{ busy ? '生成中…' : '生成导图' }}
-          </button>
+          <button class="primary" :disabled="busy" @click="aiFromPrompt">{{ busy ? '生成中…' : '生成导图' }}</button>
           <label class="chk"><input v-model="deep" type="checkbox" /> 深度思考</label>
-          <button class="src" @click="showLocalSources = !showLocalSources">
-            {{ showLocalSources ? '收起本地资料' : '本地资料 / 导入（可选）' }}
-          </button>
-          <span v-if="liveHits.length" class="tag live">本次网页资料 {{ liveHits.length }} 条 · 覆盖 {{ liveExternal?.covered_nodes ?? 0 }}/{{ liveExternal?.node_count ?? 0 }} 节点</span>
-          <span class="ai-stage" :title="model?.hint ?? ''">
+          <span class="gb-status" :title="model?.hint ?? ''">
             {{ lastStage ? lastStage.stage + '：' + lastStage.detail
-               : (model?.configured ? '模型就绪 · 骨架 → 结构 → 说明 → 实时链接'
-                                   : '未配置模型 · 用本地兜底并明确标注') }}
+               : (model?.configured ? '模型就绪 · 骨架 → 结构 → 说明 → 实时链接' : '未配置模型 · 用本地兜底并明确标注') }}
           </span>
+          <span v-if="liveHits.length" class="tag live">网页资料 {{ liveHits.length }} 条 · 覆盖 {{ liveExternal?.covered_nodes ?? 0 }}/{{ liveExternal?.node_count ?? 0 }} 节点</span>
         </div>
         <div v-if="showLocalSources" class="local-bar">
           <span class="sb-step">本地资料</span>
@@ -1131,37 +1280,35 @@ onMounted(async () => {
             {{ sourceHint || (formats ? `支持 ${formats.formats.length} 种资料格式 · ${Object.keys(formats.import_formats).length} 种导图导入` : '加载格式…') }}
           </span>
         </div>
-        <div class="canvas-bar">
-          <button :disabled="!task || !history.length" @click="undo">撤销</button>
-          <button :disabled="!task || !future.length" @click="redo">重做</button>
-          <button :disabled="!task" @click="relayout">重新布局</button>
-          <span class="spacer"></span>
-          <button :disabled="!task || exportBusy" title="选择保存位置后下载" @click="doExport('svg')">SVG</button>
-          <button :disabled="!task || exportBusy" title="选择保存位置后下载" @click="doExport('markdown')">大纲</button>
-          <button :disabled="!task || exportBusy" title="选择保存位置后下载" @click="doExport('references/markdown')">参考链接</button>
-          <button :disabled="!task || exportBusy" title="选择保存位置后下载" @click="doExport('report/markdown')">评测报告</button>
-          <button :disabled="!task || exportBusy" title="选择保存位置后下载" @click="doExport('radar')">雷达图</button>
-          <button :disabled="!task || exportBusy" title="选择保存位置后下载" @click="doExport('json')">JSON</button>
-        </div>
         <div v-if="!task" class="empty-canvas">
           <b>还没有导图</b>
           <p>在上方「① AI 生成」条写一句主题或提示词，点「生成导图」开始；刷新页面只会恢复上次导图，不会自动生成。</p>
           <p class="hint">也可以点「本地资料 / 导入（可选）」上传文档、粘贴材料或导入已有导图。</p>
         </div>
         <MindMapCanvas v-else :nodes="nodes" :edges="edges" :selected-id="selectedId"
-                       :collapsed="collapsed" :reset-key="`${task?.id ?? ''}|${metrics?.shape ?? ''}`"
+                       :collapsed="collapsed" :mini="showMiniMap" ref="canvasRef" @zoom="zoomLabel = $event" :reset-key="`${task?.id ?? ''}|${metrics?.shape ?? ''}`"
                        @select="onSelect" @toggle="onToggle"
                        @move="onMove" @refs="onRefs" />
       </section>
-
-      <aside class="right panel">
-        <div class="tabs">
-          <button v-for="t in (['node','chat','knowledge','web','refs','practice','report'] as Tab[])" :key="t"
-                  :class="{ on: tab === t }" @click="tab = t">
-            {{ { node: '节点', chat: '对话', knowledge: '知识点', web: '网页搜索', refs: '参考链接', practice: '练习', report: '评测' }[t] }}
-          </button>
+      <aside class="inspector">
+        <div class="inspector-tabs">
+          <button :class="{ on: tab === 'node' }" @click="tab = 'node'">节点</button>
+          <button :class="{ on: tab === 'refs' }" @click="tab = 'refs'">资料</button>
+          <button :class="{ on: tab === 'web' }" @click="tab = 'web'">网页搜索</button>
+          <button :class="{ on: tab === 'knowledge' }" @click="tab = 'knowledge'">知识库</button>
+          <div class="dropdown">
+            <button class="tab-more" @click="menu('more')">更多 <span class="caret">⌄</span></button>
+            <div v-if="showMore" class="menu right" @click="closeMenus">
+              <div class="menu-title">更多面板</div>
+              <button @click="tab = 'practice'">巩固练习与掌握度</button>
+              <button @click="tab = 'report'">五维可解释评测</button>
+              <button @click="tab = 'stats'">项目统计与质量指标</button>
+              <button @click="showGenerationChat">查看生成对话</button>
+              <button @click="showOutline = true">打开大纲</button>
+              <button @click="openModel">模型服务设置</button>
+            </div>
+          </div>
         </div>
-
         <!-- 节点详情与溯源 -->
         <template v-if="tab === 'node'">
           <h3>节点详情与溯源</h3>
@@ -1210,94 +1357,7 @@ onMounted(async () => {
           </template>
           <p v-else class="hint">点击画布上的节点查看溯源、参考链接与知识点。</p>
         </template>
-
-        <!-- AI 多轮对话：带着导图大纲与选中节点资料 -->
-        <template v-else-if="tab === 'chat'">
-          <h3>AI 多轮对话（带着导图与节点资料）</h3>
-          <div class="gen-chat-card" :class="{ streaming: genStreaming }">
-            <div class="gen-chat-head">
-              <b>生成导图的对话（{{ genConversation.length }} 节点）</b>
-              <span v-if="genStreaming" class="gen-live"><i></i> 正在流式生成</span>
-              <span v-else-if="genStreamError" class="gen-state bad">未完成</span>
-              <span v-else-if="genConversation.length" class="gen-state ok">已完成</span>
-              <button class="mini" @click="showGenChat = !showGenChat">{{ showGenChat ? '收起' : '展开' }}</button>
-            </div>
-            <p class="hint" v-if="genStartInfo">
-              主题「{{ genStartInfo.topic }}」· {{ genStartInfo.shape }} ·
-              {{ genStartInfo.deep ? '深度思考' : '标准模式' }} ·
-              {{ genStartInfo.has_material ? '含上传/粘贴材料' : '纯提示词' }} ·
-              {{ genStartInfo.stages.join(' → ') }}
-            </p>
-            <div v-if="showGenChat" class="gen-chat" ref="genChatEl">
-              <div v-for="(t, i) in genConversation" :key="i" class="gen-bubble"
-                   :class="[t.role, { streaming: genStreaming && i === genConversation.length - 1 }]">
-                <span class="stage-chip">{{ t.stage }}</span>
-                <span class="turn-time" v-if="t.elapsed">{{ t.elapsed }}s</span>
-                <div class="bubble-text">{{ t.content }}</div>
-              </div>
-              <p v-if="!genConversation.length" class="hint">等待生成开始…</p>
-            </div>
-            <div v-if="genStreamError" class="gen-error">
-              <span>本轮未完成：{{ genStreamError }}</span>
-              <button class="mini" :disabled="busy" @click="retryGenerate">重试生成</button>
-            </div>
-            <p class="hint">下方会话已自动带上本次生成结果，可直接继续多轮追问。</p>
-          </div>
-          <div class="btns">
-            <button class="primary" @click="newSession">＋ 新会话</button>
-            <button :disabled="!activeSid" @click="deleteChat">删除会话</button>
-          </div>
-          <select v-model="activeSid" class="sel wide" @change="selectSession(activeSid)">
-            <option value="">选择会话…</option>
-            <option v-for="s in sessions" :key="s.id" :value="s.id">{{ s.title }}（{{ s.n ?? 0 }} 条）</option>
-          </select>
-          <p class="hint">每轮自动带上：最新导图大纲（带节点 id）＋ 选中节点的说明/原文片段/参考链接/知识点 ＋ 最近 12 条历史消息。模型可给出导图修改补丁，一键应用。</p>
-          <div class="chat-context" v-if="chatContext">
-            <b>本轮上下文</b>
-            <p class="hint">模型 {{ chatContext.model }} · 大纲 {{ chatContext.outline_nodes }} 节点 · 历史 {{ chatContext.history_turns }} 条 · 图型 {{ chatContext.shape }}</p>
-            <p class="hint" v-if="chatContext.rebound">会话原先绑定的是另一张导图，本轮已自动改绑到当前画布导图</p>
-            <p class="hint" v-if="chatContext.node_label">选中节点：{{ chatContext.node_label }}（{{ chatContext.node_id }}）</p>
-            <p class="hint" v-if="chatContext.live_hits">本轮网页实时资料 {{ chatContext.live_hits }} 条（国内 {{ chatContext.live_domestic }} 条优先），答复以网络最新资料为主，知识库/本地资料只作印证</p>
-            <details v-if="chatContext.live_material" class="live-details">
-              <summary>查看本轮网页最新资料</summary>
-              <p class="snippet">{{ chatContext.live_material }}</p>
-            </details>
-            <p class="snippet" v-if="chatContext.node_material">{{ chatContext.node_material }}</p>
-            <p class="hint" v-else>未选中节点，本轮按整张导图作答</p>
-          </div>
-          <div class="chat-log">
-            <div v-for="m in chatMessages" :key="m.id" class="bubble" :class="m.role">
-              <b>{{ m.role === 'user' ? '我' : 'AI' }}</b>
-              <div class="bubble-text">{{ m.content }}</div>
-              <span v-if="m.patch" class="tag">含 {{ m.patch.operations.length }} 条导图修改建议</span>
-            </div>
-            <p v-if="!chatMessages.length" class="hint">还没有消息。选中画布节点后问一句，或点下方快捷指令。</p>
-          </div>
-          <div class="chat-input">
-            <textarea v-model="chatInput" rows="2" placeholder="围绕当前导图连续追问…（Enter 发送）"
-                      @keyup.enter.exact.prevent="sendChat()"></textarea>
-            <div class="btns">
-              <button class="primary" :disabled="chatBusy || model?.configured !== true" @click="sendChat()">发送</button>
-              <label class="chk"><input v-model="chatDeep" type="checkbox" /> 深度思考</label>
-            </div>
-          </div>
-          <div class="btns">
-            <button class="mini" @click="quickChat('请解释这个节点，并说明它的原文依据与参考链接')">解释选中节点</button>
-            <button class="mini" @click="quickChat('在选中节点下补充两个子分支（add 的 parent 用选中节点 id），并为新增节点实时网页搜索最新资料，输出 mindmap-patch 补丁')">扩充分支</button>
-            <button class="mini" @click="quickChat('这张导图分了哪些方向？各举一个关键节点')">梳理全图</button>
-          </div>
-          <div v-if="lastPatch" class="card">
-            <b>导图修改建议（{{ lastPatch.patch.operations.length }} 条）</b>
-            <ul><li v-for="(op, i) in lastPatch.patch.operations" :key="i">{{ op.op }} · {{ op.label ?? op.id ?? op.parent }}</li></ul>
-            <p class="hint" v-if="selectedId">新增分支会挂到选中节点 {{ selectedId }} 下，并自动触发网页搜索补齐最新资料</p>
-            <p class="hint" v-else>未选中节点时新增分支挂到根节点；应用后仍会为每个节点补网页资料</p>
-            <button class="primary" :disabled="chatBusy" @click="applyChat">应用修改到当前导图</button>
-          </div>
-          <p class="hint" :class="chatMsg.includes('失败') ? 'bad' : 'ok'">{{ chatMsg }}</p>
-          <p v-if="model?.configured !== true" class="hint bad">模型未配置：AI 对话不可用，请先在「模型服务」里填配置。</p>
-        </template>
-
-        <!-- AI 知识点 -->
+        <!-- AI 知识点库 -->
         <template v-else-if="tab === 'knowledge'">
           <h3>AI 知识点库（可增删改查）</h3>
           <div class="btns">
@@ -1376,8 +1436,7 @@ onMounted(async () => {
             </div>
           </template>
         </template>
-
-        <!-- 网页搜索：参考链接的唯一来源；搜到的资料可选择性转化为知识库 -->
+        <!-- 网页搜索 -->
         <template v-else-if="tab === 'web'">
           <h3>网页搜索 <span class="tag live">参考资料从这里来</span> <span class="tag live">国内信源优先</span></h3>
           <p class="hint">与 genai-mindmap 同款逻辑：参考资料是<b>网页搜索得来的真实网页</b>，且<b>国内信源优先</b>——
@@ -1449,8 +1508,7 @@ onMounted(async () => {
             <div class="btns"><button @click="tab = 'knowledge'">打开知识库管理</button></div>
           </div>
         </template>
-
-        <!-- 参考链接：导图节点上已挂接的网页搜索资料 -->
+        <!-- 参考链接 -->
         <template v-else-if="tab === 'refs'">
           <h3>参考链接 <span class="tag live">网页搜索实时挂载</span> <span class="tag live">国内信源优先</span></h3>
           <p class="hint">生成导图时第 ④ 阶段按主题与各分支定向做网页搜索，按分支分批交给模型挂接；
@@ -1525,7 +1583,6 @@ onMounted(async () => {
             </div>
           </details>
         </template>
-
         <!-- 练习与掌握度 -->
         <template v-else-if="tab === 'practice'">
           <h3>巩固练习与掌握度</h3>
@@ -1567,7 +1624,6 @@ onMounted(async () => {
             </div>
           </div>
         </template>
-
         <!-- 五维评测 -->
         <template v-else-if="tab === 'report'">
           <h3>五维可解释评测</h3>
@@ -1591,8 +1647,70 @@ onMounted(async () => {
           </template>
           <p v-else class="hint">生成导图后显示五维评测与雷达图。</p>
         </template>
+        <!-- 收敛后的统计指标 -->
+        <template v-else-if="tab === 'stats'">
+        <h3>任务信息</h3>
+        <div class="kv"><span>资料</span><b>{{ task?.source ?? '—' }}</b></div>
+        <div class="kv"><span>任务 ID</span><b>{{ task?.id ?? '—' }}</b></div>
+        <div class="kv"><span>图型</span><b>{{ metrics?.shape ?? '—' }}</b></div>
+        <h3>AI 生成</h3>
+        <div class="metrics">
+          <div><span>生成方式</span><b>{{ generation ? (generation.mode === 'model' ? '四段式模型' : '本地兜底') : '—' }}</b></div>
+          <div><span>模型</span><b>{{ generation?.model || '—' }}</b></div>
+          <div><span>参考链接</span><b>{{ generation?.reference_mode === 'ai_live' ? '网页搜索 ' + (generation?.external?.returned ?? 0) + ' 条（国内 ' + (generation?.external?.domestic_hits ?? 0) + '）/ 覆盖 ' + Math.round((generation?.external?.coverage ?? 0) * 100) + '%' : (generation ? '本轮无网页资料' : '—') }}</b></div>
+          <div><span>引文核验</span><b>{{ generation ? generation.quoted_nodes + ' 处 / ' + generation.quote_coverage : '—' }}</b></div>
+          <div><span>耗时</span><b>{{ generation ? generation.elapsed + 's' : '—' }}</b></div>
+        </div>
+        <div v-if="generation || genStreaming" class="gen-mini">
+          <span class="tag live" v-if="liveHits.length">收到 {{ liveHits.length }} 条（国内信源 {{ domesticHitCount }} 条，优先）· 已挂 {{ liveExternal?.attached ?? 0 }} 处 · 覆盖 {{ liveExternal?.covered_nodes ?? 0 }}/{{ liveExternal?.node_count ?? 0 }} 节点</span>
+          <span class="tag live" v-if="genStreaming">● 四段式生成中，对话页实时显示各阶段（{{ genConversation.length }} 节点）</span>
+          <button class="mini" @click="showGenerationChat">{{ genStreaming ? '查看流式生成对话' : '查看生成对话' }}（{{ genConversation.length }} 节点）</button>
+        </div>
+        <details v-if="generation" class="stage-details">
+          <summary>四段式阶段记录（{{ generation.stages?.length ?? 0 }}）</summary>
+          <ul class="log">
+            <li v-for="(s, i) in generation.stages" :key="i">{{ s.stage }} · {{ s.detail }}</li>
+          </ul>
+        </details>
+        <h3>布局质量</h3>
+        <div v-if="metrics" class="metrics">
+          <div><span>节点 / 边</span><b>{{ metrics.node_count }} / {{ metrics.edge_count }}</b></div>
+          <div><span>重叠对数</span><b>{{ metrics.overlap_pairs }}</b></div>
+          <div><span>交叉边</span><b>{{ metrics.crossing_edges }}</b></div>
+          <div><span>画布利用率</span><b>{{ metrics.canvas_utilization }}</b></div>
+        </div>
+        <h3>可核验覆盖</h3>
+        <div v-if="metrics" class="metrics">
+          <div><span>引用覆盖率</span><b>{{ metrics.reference_coverage ?? 0 }}</b></div>
+          <div><span>知识点覆盖率</span><b>{{ metrics.knowledge_coverage ?? 0 }}</b></div>
+          <div><span>参考链接</span><b>{{ taskRefs.length }} 条</b></div>
+          <div><span>知识点命中</span><b>{{ task?.knowledge_hits?.length ?? 0 }} 处</b></div>
+        </div>
+        <h3>知识库</h3>
+        <p class="hint">{{ kbStats.knowledge_count ?? 0 }} 个知识点 · {{ kbStats.direction_count ?? 0 }} 个方向 ·
+          {{ kbStats.reference_link_count ?? 0 }} 条参考链接 · {{ kbStats.reference_project_count ?? 0 }} 个课程参考项目</p>
+        <h3>节点合并日志</h3>
+        <p class="hint">{{ task?.merge_log?.length ? `合并 ${task.merge_log.length} 个近似节点` : '无近似节点合并' }}</p>
+        <ul v-if="task?.merge_log?.length" class="log">
+          <li v-for="(m, i) in task.merge_log" :key="i">{{ m.label }} → {{ m.kept }}（{{ m.score }}）</li>
+        </ul>
+        </template>
       </aside>
+
     </main>
+
+    <div v-if="showOutline" class="drawer" @click.self="showOutline = false">
+      <div class="drawer-box">
+        <div class="drawer-head"><b>大纲</b><span class="hint">{{ outlineRows.length }} 个节点</span><button class="mini" @click="showOutline = false">关闭</button></div>
+        <div class="outline-list">
+          <button v-for="r in outlineRows" :key="r.id" class="outline-row" :class="{ on: selectedId === r.id }"
+                  :style="{ paddingLeft: 10 + r.depth * 18 + 'px' }" @click="onSelect(r.id); showOutline = false">
+            <span class="outline-dot" :class="'d' + Math.min(r.depth, 3)"></span>{{ r.label }}
+          </button>
+          <p v-if="!outlineRows.length" class="hint">还没有导图，先在上方写一句主题生成。</p>
+        </div>
+      </div>
+    </div>
 
     <div v-if="showText" class="modal" @click.self="showText = false">
       <div class="modal-box">
@@ -1724,205 +1842,299 @@ onMounted(async () => {
       </div>
     </div>
 
-    <footer class="status" :title="status">{{ status }}<span v-if="sourceHint" class="status-src">　·　{{ sourceHint }}</span></footer>
+    <div v-if="showAbout" class="modal" @click.self="showAbout = false">
+      <div class="modal-box model-box">
+        <h3>分享与项目信息</h3>
+        <p class="hint"><b>基于大模型的多源资料结构化导图生成与可视化编辑系统</b>（MindWeaver）。</p>
+        <div class="card">
+          <a class="link" href="https://github.com/jhinih/MindWeaver" target="_blank" rel="noopener">GitHub 仓库：jhinih/MindWeaver</a>
+          <small>四段式生成链 · 国内优先网页搜索 · 相关度护栏 · 可视化编辑与导出</small>
+        </div>
+        <div class="btns">
+          <button @click="copyProjectLink">复制项目链接</button>
+          <button @click="showAbout = false">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="statusbar">
+      <div class="tab-chip">思维导图 <span>✕</span></div>
+      <button class="sb-add" title="新建导图（先在生成条写主题）" @click="aiPrompt = ''; showGuide = true">＋</button>
+      <span class="sb-grow"></span>
+      <span class="sb-status" :title="status">{{ status }}</span>
+      <button class="sb" @click="showOutline = !showOutline">☰ 大纲</button>
+      <button class="sb" @click="showMiniMap = !showMiniMap">▦ 全图导航</button>
+      <div class="dropdown">
+        <button class="sb" @click="menu('zoom')">{{ zoomLabel }} <span class="caret">⌄</span></button>
+        <div v-if="showZoomMenu" class="menu up" @click="closeMenus">
+          <button @click="zoomStep(1.3)">放大</button>
+          <button @click="zoomStep(1 / 1.3)">缩小</button>
+          <button @click="zoomReset">1:1 原始大小</button>
+          <button @click="zoomFit">适应全图</button>
+        </div>
+      </div>
+      <span class="badge" :class="model?.configured ? 'on' : 'off'">{{ model?.configured ? '模型已配置' : '未配置模型' }}</span>
+      <span v-if="sourceHint" class="sb-hint">· {{ sourceHint }}</span>
+    </footer>
   </div>
 </template>
 
 <style>
+:root {
+  --ink: #2b2f36; --muted: #8a9099; --line: #e8eaed; --bg: #f5f6f8;
+  --panel: #fff; --accent: #ff6b4a; --accent-soft: #fff1ed; --teal: #14b8a6;
+}
 * { box-sizing: border-box; }
-body { margin: 0; font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; color: #0f172a; background: #eef2f7; }
-/* 拖拽画布期间全局禁选，避免鼠标途经的文字被刷成蓝色高亮；拖拽结束即恢复，平时仍可复制内容 */
+body { margin: 0; font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  color: var(--ink); background: var(--bg); font-size: 13px; }
 body.mw-no-select, body.mw-no-select * { user-select: none !important; -webkit-user-select: none !important; }
 body.mw-no-select input, body.mw-no-select textarea { user-select: text !important; -webkit-user-select: text !important; }
 body.mw-no-select { cursor: grabbing; }
 .app { height: 100vh; display: flex; flex-direction: column; }
-.top { display: flex; align-items: center; gap: 18px; padding: 10px 16px; background: #fff; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; }
-.brand { font-weight: 700; font-size: 17px; color: #0d9488; white-space: nowrap; }
-.brand span { font-weight: 400; font-size: 12px; color: #64748b; margin-left: 8px; }
-.tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: #475569; }
-.path { width: 270px; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
-.num { width: 58px; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; }
-.sel { padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; font-size: 12px; }
+button { padding: 6px 10px; border: 1px solid var(--line); background: #fff; border-radius: 6px;
+  cursor: pointer; font-size: 12px; color: var(--ink); font-family: inherit; }
+button:hover:not(:disabled) { border-color: #cdd2d9; background: #f7f8fa; }
+button:disabled { opacity: .4; cursor: not-allowed; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+button.primary:hover:not(:disabled) { background: #f05736; color: #fff; border-color: #f05736; }
+input, textarea, select { font-family: inherit; color: var(--ink); }
+.sel { padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 12px; }
 .wide { width: 100%; }
-button { padding: 7px 12px; border: 1px solid #cbd5e1; background: #fff; border-radius: 6px; cursor: pointer; font-size: 12px; color: #0f172a; }
-button:hover:not(:disabled) { border-color: #0d9488; color: #0d9488; }
-button:disabled { opacity: .45; cursor: not-allowed; }
-button.primary { background: #0d9488; color: #fff; border-color: #0d9488; }
-button.primary:hover:not(:disabled) { background: #0f766e; color: #fff; }
-.body { flex: 1; display: grid; grid-template-columns: 220px 1fr 350px;
-  grid-template-rows: minmax(0, 1fr); min-height: 0; }
-/* grid 行高必须锁在容器高度内，否则长内容会把 panel 撑出视口，底部状态栏变成悬浮白条遮挡右栏对话框 */
-.panel { background: #fff; padding: 14px; min-height: 0; overflow: auto; border-right: 1px solid #e2e8f0; }
-.right { border-right: none; border-left: 1px solid #e2e8f0; padding: 0 14px 14px; }
-h3 { font-size: 13px; margin: 14px 0 8px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; }
-h3:first-child { margin-top: 0; }
-.kv { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin: 7px 0; }
-.kv span { color: #64748b; }
-.kv b { font-weight: 600; text-align: right; word-break: break-all; }
-.metrics div { display: flex; justify-content: space-between; font-size: 12px; padding: 5px 0; border-bottom: 1px dashed #e2e8f0; }
-.metrics span { color: #64748b; }
-.hint { font-size: 12px; color: #94a3b8; line-height: 1.7; }
-.hint.ok { color: #0d9488; } .hint.bad { color: #e11d48; }
-.snippet { font-size: 12px; background: #f1f5f9; padding: 10px; border-radius: 6px; line-height: 1.7; color: #334155; }
-.desc { font-size: 12px; line-height: 1.8; background: #f0fdfa; padding: 10px; border-radius: 6px; color: #134e4a; }
-.log { font-size: 11px; color: #475569; padding-left: 16px; line-height: 1.8; }
-.field { display: block; font-size: 12px; color: #64748b; margin: 10px 0; }
-.field input, textarea { width: 100%; padding: 7px; margin-top: 4px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
-.btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-.filters { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
-.filters input { padding: 7px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 10px 0 8px; position: sticky; top: 0; background: #fff; z-index: 2; }
-.tabs button { flex: 1 0 auto; min-width: 44px; padding: 6px 3px; font-size: 11px; }
-.tabs button.on { background: #0d9488; color: #fff; border-color: #0d9488; }
-.kb-list { max-height: 210px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 6px; }
-.kb-item { display: block; width: 100%; text-align: left; border: none; border-bottom: 1px dashed #e2e8f0; border-radius: 0; padding: 7px 9px; }
-.kb-item b { display: block; font-size: 12px; font-weight: 600; }
-.kb-item small, .card small, .block small { display: block; color: #94a3b8; font-size: 11px; margin-top: 2px; }
-.kb-item.on { background: #f0fdfa; border-left: 3px solid #0d9488; }
-.link { display: inline-block; color: #0284c7; font-size: 12px; text-decoration: none; margin: 3px 0; word-break: break-all; }
-.link:hover { text-decoration: underline; }
-.link.block { display: block; padding: 6px 8px; border-bottom: 1px dashed #e2e8f0; }
-.tag { background: #e0f2fe; color: #0369a1; font-size: 10px; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
-.card { border: 1px solid #e2e8f0; border-radius: 6px; padding: 9px; margin: 8px 0; font-size: 12px; }
-.card b { font-size: 12px; }
-.card ul { margin: 6px 0 0; padding-left: 16px; color: #475569; line-height: 1.7; }
-.opt { display: block; font-size: 12px; margin: 5px 0; line-height: 1.6; color: #334155; }
-.radar { text-align: center; }
-.radar img { width: 260px; height: 260px; }
-.rep { width: 100%; border-collapse: collapse; font-size: 11px; }
-.rep th, .rep td { border-bottom: 1px solid #e2e8f0; padding: 6px 4px; text-align: left; vertical-align: top; }
-.rep small { display: block; color: #94a3b8; line-height: 1.5; margin-top: 2px; }
-.center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.source-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 12px;
-  background: #f0fdfa; border-bottom: 1px solid #99f6e4; }
-.sb-step { font-size: 12px; font-weight: 700; color: #0f766e; white-space: nowrap; }
-.sb-sep { width: 1px; height: 18px; background: #99f6e4; margin: 0 2px; }
-.source-bar .path { width: 200px; }
-.title-in { width: 165px; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
-.source-bar .src { background: #fff; border-color: #5eead4; color: #0f766e; font-weight: 600; }
-.source-bar .src:hover:not(:disabled) { border-color: #0d9488; color: #0d9488; }
+.num { padding: 6px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+.hint { font-size: 11px; color: #9aa1aa; line-height: 1.65; }
+.hint.ok { color: #0f766e; } .hint.bad { color: #dc2626; }
+.hint b { color: #475569; }
+.tag { background: #eef1f5; color: #64748b; font-size: 10px; border-radius: 4px; padding: 1px 5px; margin-left: 4px; white-space: nowrap; }
+.generate-bar > .tag { flex: none; }
+.tag.live { background: #e6f7f4; color: #0f766e; font-weight: 600; }
+.badge { font-size: 10px; padding: 3px 8px; border-radius: 20px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.badge.on { background: #e6f7f4; border-color: #b7e9df; color: #0f766e; font-weight: 600; }
+.badge.off { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
+
+/* 顶部：XMind 式紧凑工具栏 */
+.topbar { height: 48px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  background: #fff; border-bottom: 1px solid var(--line); position: relative; z-index: 10; }
+.icon-btn { border: 0; background: transparent; font-size: 15px; color: #6b7280; padding: 6px 8px; border-radius: 6px; }
+.icon-btn:hover, .icon-btn.on { background: #f2f3f5; color: var(--ink); border: 0; }
+.doc-title { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.star { color: #c3c9d1; margin-left: 3px; cursor: default; }
+.brand-full { font-size: 10px; color: #b2b8c0; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; max-width: 300px; }
+.tb-sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; flex: none; }
+.tb-sep.slim { height: 16px; margin: 0 2px; }
+.tb-grow { flex: 1; }
+.tb-group { display: flex; align-items: center; gap: 2px; }
+.tb-group.right { gap: 4px; }
+.tb { border: 0; background: transparent; color: #656c76; font-size: 12px; padding: 6px 8px;
+  border-radius: 6px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.tb:hover:not(:disabled) { background: #f2f3f5; color: var(--ink); border: 0; }
+.caret { color: #aab1ba; font-size: 10px; }
+.share { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600;
+  padding: 6px 14px; border-radius: 6px; font-size: 12px; }
+.share:hover { background: #f05736; color: #fff; border-color: #f05736; }
 .hidden-file { display: none; }
-.param-tip { font-size: 11px; color: #94a3b8; }
-.sb-hint { font-size: 11px; color: #64748b; margin-left: 4px; }
-.status-src { color: #0d9488; }
-.modal { position: fixed; inset: 0; z-index: 20; background: rgba(15,23,42,.45);
-  display: flex; align-items: center; justify-content: center; }
-.modal-box { width: min(620px, 90vw); background: #fff; border-radius: 10px; padding: 18px;
-  box-shadow: 0 12px 40px rgba(15,23,42,.25); }
-.modal-box textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px;
-  font-size: 13px; line-height: 1.7; resize: vertical; font-family: inherit; }
-.canvas-bar { display: flex; gap: 6px; padding: 8px 12px; background: #fff; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; }
+.dropdown { position: relative; }
+.menu { position: absolute; top: calc(100% + 6px); left: 0; min-width: 210px; z-index: 40;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 12px 34px rgba(24, 30, 40, .14); padding: 6px; }
+.menu.right { right: 0; left: auto; }
+.menu.up { top: auto; bottom: calc(100% + 6px); left: auto; right: 0; min-width: 160px; }
+.menu button { display: block; width: 100%; text-align: left; border: 0; background: transparent;
+  padding: 8px 10px; border-radius: 6px; font-size: 12px; color: var(--ink); }
+.menu button:hover:not(:disabled) { background: #f5f6f8; border: 0; }
+.menu-title { font-size: 10px; color: #aab1ba; padding: 6px 10px 4px; letter-spacing: .3px; }
+.menu + .menu-title, .menu-title:not(:first-child) { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; }
+.menu.params { min-width: 240px; }
+.menu-field { display: block; font-size: 11px; color: #656c76; margin: 8px 10px; }
+.menu-field .sel, .menu-field .num { margin-top: 4px; }
+.menu .hint { padding: 4px 10px 8px; }
+
+/* 三栏 */
+.body { flex: 1; display: flex; min-height: 0; }
+.assistant { width: 320px; flex: none; display: flex; flex-direction: column; min-height: 0;
+  background: #fff; border-right: 1px solid var(--line); }
+.assistant-head { height: 46px; flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 0 14px; border-bottom: 1px solid var(--line); }
+.a-logo { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg,#8b7cf6,#6a5cf0);
+  color: #fff; display: grid; place-items: center; font-size: 12px; }
+.assistant-head b { font-size: 13px; }
+.a-sub { font-size: 10px; color: #b2b8c0; flex: 1; }
+.assistant-scroll { flex: 1; overflow: auto; padding: 12px; min-height: 0; }
+.assistant-input { flex: none; border-top: 1px solid var(--line); padding: 8px 12px 10px; background: #fff; }
+.guide-card { background: #f7f6ff; border: 1px solid #ece9ff; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.guide-card b { font-size: 12px; }
+.guide-card p { font-size: 11px; color: #7c8190; line-height: 1.7; margin: 8px 0 0; }
+.guide-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.dots { display: inline-flex; gap: 4px; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: #d6d2f5; display: block; }
+.dots i:first-child { background: #8b7cf6; }
+.fold { border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; margin: 8px 0; background: #fff; }
+.fold summary { cursor: pointer; font-size: 11px; color: #656c76; font-weight: 600; }
+.fold[open] summary { margin-bottom: 8px; }
+.fold.quick { border: 0; padding: 0; margin: 0 0 4px; }
+.fold.quick summary { color: #aab1ba; font-weight: 400; }
+.mini { padding: 3px 8px; font-size: 11px; }
+.chk { font-size: 11px; color: #656c76; display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+
+/* 中央：生成条 + 画布 */
+.center { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; }
+.generate-bar { display: flex; align-items: center; gap: 8px; padding: 9px 14px;
+  background: #fff; border-bottom: 1px solid var(--line); flex: none; }
+.gb-label { font-size: 11px; font-weight: 600; color: #8b7cf6; white-space: nowrap; }
+.prompt-in { flex: 1; min-width: 160px; max-width: 560px; padding: 8px 12px; border: 1px solid var(--line);
+  border-radius: 8px; background: #fafbfc; font-size: 12px; }
+.prompt-in:focus { outline: none; border-color: #c8bffa; background: #fff; }
+.gb-status { font-size: 10px; color: #aab1ba; margin-left: auto; max-width: 300px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.local-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 14px;
+  background: #fafbfc; border-bottom: 1px solid var(--line); flex: none; }
+.sb-step { font-size: 11px; font-weight: 700; color: #8b7cf6; white-space: nowrap; }
+.path { width: 170px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+.title-in { width: 150px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+.src { background: #fff; }
+.sb-hint { font-size: 10px; color: #aab1ba; }
 .empty-canvas { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 8px; padding: 30px; text-align: center; color: #475569; background: #f8fafc; }
-.empty-canvas b { font-size: 16px; color: #0f766e; }
-.empty-canvas p { margin: 0; max-width: 560px; font-size: 13px; line-height: 1.8; }
-.spacer { flex: 1; }
+  gap: 8px; padding: 30px; text-align: center; color: #656c76; background: #fff; }
+.empty-canvas b { font-size: 16px; color: var(--ink); }
+.empty-canvas p { margin: 0; max-width: 540px; font-size: 12px; line-height: 1.8; }
 .canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
 .canvas.panning { cursor: grabbing; }
-.node { cursor: grab; }
-.node:active { cursor: grabbing; }
-.status { flex: none; padding: 7px 16px; font-size: 12px; color: #475569; background: #fff;
-  border-top: 1px solid #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.model-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.badge { font-size: 11px; padding: 4px 9px; border-radius: 20px; border: 1px solid #cbd5e1; color: #64748b; }
-.badge.on { background: #f0fdfa; border-color: #5eead4; color: #0f766e; font-weight: 600; }
-.badge.off { background: #fff7ed; border-color: #fed7aa; color: #c2410c; }
-.ai-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 12px;
-  background: #fffbeb; border-bottom: 1px solid #fde68a; }
-.ai-step { font-size: 12px; font-weight: 700; color: #b45309; white-space: nowrap; }
-.prompt-in { width: 330px; padding: 7px 10px; border: 1px solid #fcd34d; border-radius: 6px; font-size: 12px; }
-.ai-bar .primary { background: #d97706; border-color: #d97706; }
-.ai-bar .primary:hover:not(:disabled) { background: #b45309; }
-.chk { font-size: 11px; color: #92400e; display: flex; align-items: center; gap: 3px; white-space: nowrap; }
-.ai-stage { font-size: 11px; color: #92400e; margin-left: auto; max-width: 380px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.model-box { width: min(560px, 92vw); max-height: 88vh; overflow: auto; }
-.model-box .field { margin: 8px 0; }
-.hint b { color: #0f766e; }
-/* 知识库增删改查 */
-.mini { padding: 3px 7px; font-size: 11px; }
-.ref-row { display: flex; align-items: center; gap: 5px; border-bottom: 1px dashed #e2e8f0; }
+.node { cursor: grab; } .node:active { cursor: grabbing; }
+
+/* 右侧属性面板 */
+.inspector { width: 330px; flex: none; background: #fff; border-left: 1px solid var(--line);
+  overflow: auto; padding: 0 14px 16px; min-height: 0; }
+.inspector-tabs { display: flex; align-items: center; gap: 2px; padding: 10px 0 8px;
+  position: sticky; top: 0; background: #fff; z-index: 3; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.inspector-tabs > button, .tab-more { flex: 1 0 auto; min-width: 0; padding: 6px 4px; font-size: 11px;
+  border: 0; background: transparent; color: #7b828c; border-radius: 6px; white-space: nowrap; }
+.inspector-tabs > button:hover, .tab-more:hover { background: #f2f3f5; color: var(--ink); border: 0; }
+.inspector-tabs > button.on { background: #f0eeff; color: #6a5cf0; font-weight: 600; }
+.inspector-tabs .dropdown { flex: none; }
+.tab-more { padding: 6px 6px; }
+h3 { font-size: 12px; margin: 14px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line); font-weight: 600; }
+h3:first-child { margin-top: 0; }
+.kv { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; margin: 7px 0; }
+.kv span { color: #9aa1aa; }
+.kv b { font-weight: 600; text-align: right; word-break: break-all; }
+.metrics div { display: flex; justify-content: space-between; font-size: 11px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+.metrics span { color: #9aa1aa; }
+.snippet { font-size: 11px; background: #f7f8fa; padding: 9px; border-radius: 6px; line-height: 1.65; color: #565d67; }
+.desc { font-size: 11px; line-height: 1.75; background: #f7f6ff; padding: 9px; border-radius: 6px; color: #4b456e; }
+.log { font-size: 10px; color: #7b828c; padding-left: 16px; line-height: 1.8; }
+.field { display: block; font-size: 11px; color: #7b828c; margin: 10px 0; }
+.field input, textarea { width: 100%; padding: 7px; margin-top: 4px; border: 1px solid var(--line);
+  border-radius: 6px; font-size: 12px; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.filters { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+.filters input { padding: 7px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; }
+.kb-list { max-height: 210px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.kb-item { display: block; width: 100%; text-align: left; border: none; border-bottom: 1px dashed var(--line);
+  border-radius: 0; padding: 7px 9px; }
+.kb-item b { display: block; font-size: 11px; font-weight: 600; }
+.kb-item small, .card small, .block small { display: block; color: #aab1ba; font-size: 10px; margin-top: 2px; }
+.kb-item.on { background: #f0eeff; border-left: 3px solid #8b7cf6; }
+.link { display: inline-block; color: #4a6cf7; font-size: 11px; text-decoration: none; margin: 3px 0; word-break: break-all; }
+.link:hover { text-decoration: underline; }
+.link.block { display: block; padding: 6px 8px; border-bottom: 1px dashed var(--line); }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 9px; margin: 8px 0; font-size: 11px; }
+.card b { font-size: 11px; }
+.card ul { margin: 6px 0 0; padding-left: 16px; color: #656c76; line-height: 1.7; }
+.opt { display: block; font-size: 11px; margin: 5px 0; line-height: 1.6; color: #565d67; }
+.radar { text-align: center; } .radar img { width: 240px; height: 240px; }
+.rep { width: 100%; border-collapse: collapse; font-size: 10px; }
+.rep th, .rep td { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: left; vertical-align: top; }
+.rep small { display: block; color: #aab1ba; line-height: 1.5; margin-top: 2px; }
+.ref-row { display: flex; align-items: center; gap: 5px; border-bottom: 1px dashed var(--line); }
 .ref-row .link { flex: 1; margin: 5px 0; }
-.dir-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; padding: 4px 0; border-bottom: 1px dashed #e2e8f0; }
-.material { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px; }
-.explain { background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 8px; margin: 8px 0; }
-/* AI 多轮对话 */
-.chat-context { background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 6px; padding: 8px; margin: 8px 0; font-size: 12px; }
-.live-details { margin: 6px 0; }
-.live-details summary { cursor: pointer; color: #0f766e; font-size: 12px; }
+.dir-row { display: flex; justify-content: space-between; align-items: center; font-size: 11px; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+.material { background: #fafbfc; border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.explain { background: #fff8ed; border: 1px solid #fce7c3; border-radius: 6px; padding: 8px; margin: 8px 0; }
+.chat-context { background: #f7f6ff; border: 1px solid #ece9ff; border-radius: 6px; padding: 8px; margin: 8px 0; font-size: 11px; }
+.live-details { margin: 6px 0; } .live-details summary { cursor: pointer; color: #6a5cf0; font-size: 11px; }
 .live-details .snippet { white-space: pre-wrap; word-break: break-word; margin: 6px 0 0; }
-.chat-log { max-height: 300px; min-height: 90px; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
-.bubble { border-radius: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.7; }
-.bubble.user { background: #e0f2fe; align-self: flex-end; max-width: 90%; }
-.bubble.assistant { background: #f1f5f9; align-self: flex-start; max-width: 95%; }
-.bubble b { display: block; font-size: 11px; color: #64748b; margin-bottom: 4px; }
+.chat-log { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
+.bubble { border-radius: 9px; padding: 8px 10px; font-size: 11px; line-height: 1.7; }
+.bubble.user { background: #f0eeff; align-self: flex-end; max-width: 92%; }
+.bubble.assistant { background: #f5f6f8; align-self: flex-start; max-width: 96%; }
+.bubble b { display: block; font-size: 10px; color: #9aa1aa; margin-bottom: 4px; }
 .bubble-text { white-space: pre-wrap; word-break: break-word; }
-/* 输入区吸附在右栏底部，长对话滚动时也始终可输入；有独立边框与按钮，不会变成空白悬浮条 */
-.chat-input { position: sticky; bottom: 0; z-index: 1; background: #fff;
-  padding: 6px 0 8px; border-top: 1px solid #e2e8f0; }
-.chat-input textarea { width: 100%; padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; resize: vertical; font-family: inherit; }
-/* 网页搜索得到的参考链接 */
+.chat-input textarea { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 8px;
+  font-size: 12px; resize: vertical; background: #fafbfc; }
 .live-bar { display: flex; gap: 6px; align-items: center; margin: 8px 0; }
-.live-bar input { min-width: 0; flex: 1; padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; }
+.live-bar input { min-width: 0; flex: 1; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; font-size: 11px; }
 .live-bar button { white-space: nowrap; }
-.tag.live { background: #ccfbf1; color: #0f766e; font-weight: 600; }
-.diag { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px; font-size: 11px; margin: 8px 0; line-height: 2; }
-.src-tag { display: inline-block; border-radius: 4px; padding: 1px 6px; margin: 0 3px; background: #e2e8f0; color: #475569; }
-.src-tag.ok { background: #ccfbf1; color: #0f766e; }
+.diag { background: #fafbfc; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 10px; margin: 8px 0; line-height: 2; }
+.src-tag { display: inline-block; border-radius: 4px; padding: 1px 6px; margin: 0 3px; background: #eef1f5; color: #656c76; }
+.src-tag.ok { background: #e6f7f4; color: #0f766e; }
 .src-tag.empty { background: #fef3c7; color: #92400e; }
 .src-tag.error, .src-tag.skipped { background: #fee2e2; color: #b91c1c; }
-.live-hit small { display: block; color: #94a3b8; font-size: 10px; margin-top: 2px; }
-/* 启动即生成：主入口 + 可选的本地资料折叠区 */
-.chk { color: #0f766e; }
-.source-bar .prompt-in { width: min(420px, 38vw); }
-.local-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 12px;
-  background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
-.local-bar .path { width: 170px; }
+.collect-hit { border-bottom: 1px dashed var(--line); padding: 7px 9px; }
+.collect-hit .link { display: inline; }
+.collect-hit small { display: block; color: #aab1ba; font-size: 10px; margin-top: 2px; word-break: break-all; }
+.collect-hit .btns { margin: 5px 0 2px; }
+.node-ref { border-bottom: 1px dashed var(--line); padding: 5px 0; }
+.node-ref small { display: block; color: #7b828c; font-size: 10px; margin-top: 2px; }
+button.star { background: #fff8ed; border-color: #fce7c3; color: #b45309; font-weight: 600; }
+.old-box { margin: 14px 0; border: 1px dashed #d9dee5; border-radius: 6px; padding: 8px; }
+.old-box summary { cursor: pointer; font-size: 11px; color: #7b828c; font-weight: 600; }
 .gen-mini { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
-.stage-details { font-size: 11px; color: #64748b; margin: 8px 0; }
+.stage-details { font-size: 10px; color: #7b828c; margin: 8px 0; }
 .stage-details summary { cursor: pointer; padding: 4px 0; }
-/* 生成导图对话：按轮次呈现的用户提示词与四段式各阶段回答 */
-.gen-chat-card { border: 1px solid #99f6e4; border-radius: 8px; background: #f0fdfa;
-  padding: 9px; margin: 10px 0; }
-.gen-chat-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
-.gen-chat { max-height: 260px; overflow: auto; display: flex; flex-direction: column;
-  gap: 7px; padding: 8px 2px; margin: 6px 0; }
-.gen-bubble { position: relative; border-radius: 8px; padding: 8px 10px; font-size: 12px;
-  line-height: 1.7; white-space: normal; }
-.gen-bubble.user { background: #e0f2fe; align-self: flex-end; max-width: 92%; }
-.gen-bubble.assistant { background: #fff; border: 1px solid #e2e8f0; align-self: flex-start; max-width: 96%; }
-.stage-chip { display: inline-block; font-size: 10px; font-weight: 600; color: #0f766e;
-  background: #ccfbf1; border-radius: 4px; padding: 1px 6px; margin-right: 6px; }
-.turn-time { font-size: 10px; color: #94a3b8; }
+.gen-chat-card { border: 1px solid #ece9ff; border-radius: 9px; background: #faf9ff; padding: 9px; margin: 0 0 8px; }
+.gen-chat-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; gap: 6px; }
+.gen-chat-head b { margin-right: auto; font-size: 11px; }
+.gen-chat { max-height: 240px; overflow: auto; display: flex; flex-direction: column; gap: 7px; padding: 8px 2px; margin: 6px 0; }
+.gen-bubble { position: relative; border-radius: 8px; padding: 8px 10px; font-size: 11px; line-height: 1.7; animation: gen-in .28s ease-out; }
+.gen-bubble.user { background: #f0eeff; align-self: flex-end; max-width: 92%; }
+.gen-bubble.assistant { background: #fff; border: 1px solid var(--line); align-self: flex-start; max-width: 96%; }
+.stage-chip { display: inline-block; font-size: 10px; font-weight: 600; color: #6a5cf0;
+  background: #eae6ff; border-radius: 4px; padding: 1px 6px; margin-right: 6px; }
+.turn-time { font-size: 10px; color: #aab1ba; }
 .gen-bubble .bubble-text { margin-top: 5px; }
-/* 生成初始阶段：对话节点随 SSE 逐条流式出现 */
-.gen-chat-card.streaming { border-color: #14b8a6; box-shadow: 0 0 0 2px rgba(20,184,166,.1); }
-.gen-chat-head { gap: 6px; }
-.gen-chat-head b { margin-right: auto; }
-.gen-live { display: inline-flex; align-items: center; gap: 5px; font-size: 10px;
-  color: #0f766e; font-weight: 600; white-space: nowrap; }
-.gen-live i { width: 6px; height: 6px; border-radius: 50%; background: #14b8a6;
-  animation: gen-pulse 1.2s ease-in-out infinite; }
+.gen-chat-card.streaming { border-color: #b7a9ff; box-shadow: 0 0 0 2px rgba(139,124,246,.1); }
+.gen-live { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; color: #6a5cf0; font-weight: 600; white-space: nowrap; }
+.gen-live i { width: 6px; height: 6px; border-radius: 50%; background: #8b7cf6; animation: gen-pulse 1.2s ease-in-out infinite; }
 .gen-state { font-size: 10px; font-weight: 600; white-space: nowrap; }
-.gen-state.ok { color: #0f766e; }
-.gen-state.bad { color: #b91c1c; }
-.gen-bubble { animation: gen-in .28s ease-out; }
-.gen-bubble.streaming::after { content: '▍'; color: #0d9488; margin-left: 3px;
-  animation: gen-blink .9s step-end infinite; }
+.gen-state.ok { color: #0f766e; } .gen-state.bad { color: #dc2626; }
+.gen-bubble.streaming::after { content: '▍'; color: #8b7cf6; margin-left: 3px; animation: gen-blink .9s step-end infinite; }
 .gen-error { display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  font-size: 11px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca;
-  border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+  font-size: 10px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
 @keyframes gen-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes gen-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.7); } }
 @keyframes gen-blink { 50% { opacity: 0; } }
-/* 参考资料：收到的链接可一键收藏成知识库 */
-.collect-hit { border-bottom: 1px dashed #e2e8f0; padding: 7px 9px; }
-.collect-hit .link { display: inline; }
-.collect-hit small { display: block; color: #94a3b8; font-size: 10px; margin-top: 2px; word-break: break-all; }
-.collect-hit .btns { margin: 5px 0 2px; }
-.node-ref { border-bottom: 1px dashed #e2e8f0; padding: 5px 0; }
-.node-ref small { display: block; color: #64748b; font-size: 10px; margin-top: 2px; }
-button.star { background: #fffbeb; border-color: #fcd34d; color: #b45309; font-weight: 600; }
-.old-box { margin: 14px 0; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 8px; }
-.old-box summary { cursor: pointer; font-size: 12px; color: #64748b; font-weight: 600; }
+
+/* 弹窗与抽屉 */
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(24, 30, 40, .42);
+  display: flex; align-items: center; justify-content: center; }
+.modal-box { width: min(620px, 90vw); background: #fff; border-radius: 12px; padding: 20px;
+  box-shadow: 0 16px 48px rgba(24, 30, 40, .22); }
+.modal-box textarea { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px;
+  font-size: 13px; line-height: 1.7; resize: vertical; }
+.model-box { width: min(560px, 92vw); max-height: 86vh; overflow: auto; }
+.model-box .field { margin: 8px 0; }
+.drawer { position: fixed; inset: 0; z-index: 45; background: rgba(24, 30, 40, .32);
+  display: flex; justify-content: flex-end; }
+.drawer-box { width: min(360px, 90vw); height: 100%; background: #fff; padding: 16px;
+  box-shadow: -8px 0 30px rgba(24, 30, 40, .14); display: flex; flex-direction: column; }
+.drawer-head { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.drawer-head b { font-size: 14px; } .drawer-head .hint { flex: 1; }
+.outline-list { flex: 1; overflow: auto; padding: 8px 0; }
+.outline-row { display: block; width: 100%; text-align: left; border: 0; background: transparent;
+  border-radius: 6px; padding: 7px 10px; font-size: 12px; color: #565d67; }
+.outline-row:hover { background: #f5f6f8; border: 0; }
+.outline-row.on { background: #f0eeff; color: #6a5cf0; font-weight: 600; }
+.outline-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 8px; background: #c8cdd5; }
+.outline-dot.d0 { background: #8b7cf6; } .outline-dot.d1 { background: #ff6b4a; } .outline-dot.d2 { background: #14b8a6; }
+
+/* 底部状态栏 */
+.statusbar { height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px;
+  background: #fff; border-top: 1px solid var(--line); font-size: 11px; color: #8a9099; }
+.tab-chip { background: #f2f3f5; border-radius: 6px 6px 0 0; padding: 7px 10px; font-size: 11px; color: var(--ink); }
+.tab-chip span { color: #b2b8c0; margin-left: 6px; }
+.sb-add, .sb { border: 0; background: transparent; color: #8a9099; font-size: 11px; padding: 5px 8px; border-radius: 5px; }
+.sb-add:hover, .sb:hover { background: #f2f3f5; color: var(--ink); border: 0; }
+.sb-grow { flex: 1; }
+.sb-status { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #aab1ba; }
+.sb-hint { color: #b2b8c0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
 </style>

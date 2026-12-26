@@ -8,6 +8,7 @@ const props = defineProps<{
   selectedId: string | null
   collapsed: Set<string>
   resetKey: string
+  mini?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -15,15 +16,47 @@ const emit = defineEmits<{
   (e: 'toggle', id: string): void
   (e: 'move', payload: { id: string; x: number; y: number }): void
   (e: 'refs', id: string): void
+  (e: 'zoom', text: string): void
 }>()
 
-const palette = [
-  ['#e0f2fe', '#0284c7'], ['#dcfce7', '#16a34a'], ['#fef3c7', '#d97706'],
-  ['#ede9fe', '#7c3aed'], ['#ffe4e6', '#e11d48'], ['#ccfbf1', '#0d9488'],
-]
+/** XMind 风格：按一级分支分色，中心主题白底描边，分支主题彩色实心。 */
+const BRANCH = ['#ef6b6b', '#f5a742', '#4ec9a5', '#5aa9e6', '#9b8bf0', '#ec87b8']
 const svgRef = ref<SVGSVGElement | null>(null)
 const byId = computed(() => new Map(props.nodes.map(n => [n.id, n])))
 const parents = computed(() => new Set(props.edges.map(e => e.from)))
+/** 每个节点归属的一级分支序号，用于配色与曲线颜色。 */
+const branchIdx = computed(() => {
+  const rootIds = props.nodes.filter(n => !n.parent).map(n => n.id)
+  const m = new Map<string, number>()
+  props.nodes.forEach(n => {
+    let cur = n, guard = 0
+    while (cur.parent && guard++ < 60) {
+      const p = byId.value.get(cur.parent)
+      if (!p) break
+      cur = p
+    }
+    const i = rootIds.indexOf(cur.id)
+    m.set(n.id, i < 0 ? 0 : i % BRANCH.length)
+  })
+  return m
+})
+function branchColor(id: string): string { return BRANCH[branchIdx.value.get(id) ?? 0] }
+/** 中心主题：白底深边；一级分支：彩色实心白字；更深层级：白底彩边彩字。 */
+function isRoot(n: LayoutNode): boolean { return !n.parent }
+function isMainBranch(n: LayoutNode): boolean {
+  const p = n.parent ? byId.value.get(n.parent) : null
+  return !!p && !p.parent
+}
+function fillOf(n: LayoutNode): string {
+  return isRoot(n) ? '#ffffff' : isMainBranch(n) ? branchColor(n.id) : '#ffffff'
+}
+function strokeOf(n: LayoutNode): string {
+  return isRoot(n) ? '#3f4652' : branchColor(n.id)
+}
+function textOf(n: LayoutNode): string {
+  return isMainBranch(n) ? '#ffffff' : isRoot(n) ? '#2b2f36' : branchColor(n.id)
+}
+function edgeColor(e: Edge): string { return branchColor(e.to) }
 
 const visible = computed(() => props.nodes.filter(n => {
   let p: string | null = n.parent
@@ -104,6 +137,21 @@ function focusRoot() {
     ? { x: root.x + root.width / 2, y: root.y + root.height / 2 + viewport.value.h * 0.12 }
     : { x: box.value.x + box.value.w / 2, y: box.value.y + box.value.h / 2 }
 }
+/** 首屏总览：自动选一个能容纳「中心主题 + 全部一级分支」的比例，根居中靠上。 */
+function focusOverview() {
+  measure()
+  const root = visible.value.find(n => !n.parent) ?? visible.value[0]
+  if (!root) { fitView(); return }
+  const mains = visible.value.filter(n => n.parent === root.id)
+  const xs = [root.x, root.x + root.width, ...mains.flatMap(n => [n.x, n.x + n.width])]
+  const minX = Math.min(...xs), maxX = Math.max(...xs)
+  const z = Math.min(1, Math.max(0.3, viewport.value.w / (maxX - minX + 120)))
+  zoom.value = z
+  center.value = {
+    x: (minX + maxX) / 2,
+    y: root.y + root.height / 2 + 0.28 * viewport.value.h / z,
+  }
+}
 function stepZoom(f: number) { setZoom(zoom.value * f) }
 
 // ---- 交互 ----
@@ -170,7 +218,8 @@ function label(s: string): string {
   const cap = zoom.value >= 1.6 ? 40 : zoom.value >= 0.8 ? 20 : 12
   return s.length > cap ? s.slice(0, cap - 1) + '…' : s
 }
-function colors(level: number): string[] { return palette[Math.min(level, palette.length - 1)] }
+defineExpose({ stepZoom, fitView, focusRoot })
+watch(zoomText, z => emit('zoom', z), { immediate: true })
 
 // ---- 小地图：超宽画布的全局导航 ----
 const MINI_W = 220, MINI_H = 92
@@ -206,7 +255,7 @@ onMounted(() => {
     ro = new ResizeObserver(() => measure())
     ro.observe(svgRef.value)
   }
-  nextTick(focusRoot)
+  nextTick(focusOverview)
   // 指针捕获偶尔失效时，window 级松手仍能结束拖拽与禁选状态
   window.addEventListener('pointerup', onUp)
   window.addEventListener('pointercancel', onUp)
@@ -216,7 +265,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointerup', onUp)
   window.removeEventListener('pointercancel', onUp)
 })
-watch(() => props.resetKey, () => nextTick(focusRoot))
+watch(() => props.resetKey, () => nextTick(focusOverview))
 </script>
 
 <template>
@@ -225,43 +274,38 @@ watch(() => props.resetKey, () => nextTick(focusRoot))
          @wheel.prevent="onWheel" @pointerdown="onCanvasDown"
          @pointermove="onMove" @pointerup="onUp" @pointercancel="onUp"
          @selectstart.prevent @dragstart.prevent>
-      <defs>
-        <pattern id="mw-grid" :width="40 / zoom" :height="40 / zoom"
-                 :x="center.x - viewW / 2" :y="center.y - viewH / 2" patternUnits="userSpaceOnUse">
-          <circle :cx="0.6 / zoom" :cy="0.6 / zoom" :r="1.1 / zoom" fill="#cbd5e1" />
-        </pattern>
-      </defs>
       <rect :x="center.x - viewW * 2" :y="center.y - viewH * 2"
-            :width="viewW * 4" :height="viewH * 4" fill="#f8fafc" />
-      <rect :x="center.x - viewW * 2" :y="center.y - viewH * 2"
-            :width="viewW * 4" :height="viewH * 4" fill="url(#mw-grid)" />
+            :width="viewW * 4" :height="viewH * 4" fill="#ffffff" />
       <template v-for="e in edges" :key="e.from + e.to">
         <path v-if="visibleIds.has(e.from) && visibleIds.has(e.to)"
-              :d="edgePath(e)" fill="none" stroke="#94a3b8" :stroke-width="1.6 / zoom" />
+              :d="edgePath(e)" fill="none" :stroke="edgeColor(e)"
+              :stroke-width="1.8 / zoom" stroke-linecap="round" opacity="0.8" />
       </template>
       <g v-for="n in visible" :key="n.id" class="node"
          @pointerdown.stop.prevent="onDown($event, n)">
         <title>{{ n.label }}</title>
-        <rect :x="n.x" :y="n.y" :width="n.width" :height="n.height" rx="9"
-              :fill="colors(n.level)[0]" :stroke="selectedId === n.id ? '#0f172a' : colors(n.level)[1]"
-              :stroke-width="(selectedId === n.id ? 3 : 1.5) / zoom" />
+        <rect :x="n.x" :y="n.y" :width="n.width" :height="n.height" :rx="isRoot(n) ? 8 : 6"
+              :fill="fillOf(n)" :stroke="selectedId === n.id ? '#3f4652' : strokeOf(n)"
+              :stroke-width="(selectedId === n.id ? 2.6 : 1.4) / zoom" />
         <text :x="n.x + n.width / 2" :y="n.y + n.height / 2 + 4"
-              text-anchor="middle" font-size="12" fill="#0f172a">{{ label(n.label) }}</text>
+              text-anchor="middle" :font-size="isRoot(n) ? 14 : 12"
+              :font-weight="isRoot(n) || isMainBranch(n) ? 600 : 400"
+              :fill="textOf(n)">{{ label(n.label) }}</text>
         <g v-if="n.ref_count" @pointerdown.stop.prevent @click.stop="emit('refs', n.id)">
           <title>参考链接 {{ n.ref_count }} 条，点击查看</title>
-          <circle :cx="n.x + n.width - 3" :cy="n.y + 2" r="9" fill="#0d9488" stroke="#fff" stroke-width="1.5" />
+          <circle :cx="n.x + n.width - 3" :cy="n.y + 2" r="8" fill="#14b8a6" stroke="#fff" stroke-width="1.4" />
           <text :x="n.x + n.width - 3" :y="n.y + 5.5" text-anchor="middle" font-size="9"
                 fill="#fff" pointer-events="none">{{ n.ref_count }}</text>
         </g>
         <g v-if="n.knowledge_count" @pointerdown.stop.prevent @click.stop="emit('refs', n.id)">
           <title>关联 AI 知识点 {{ n.knowledge_count }} 个</title>
-          <circle :cx="n.x + 3" :cy="n.y + 2" r="5" fill="#7c3aed" />
+          <circle :cx="n.x + 3" :cy="n.y + 2" r="4.5" fill="#8b7cf6" />
         </g>
         <circle v-if="parents.has(n.id)" :cx="n.x + n.width + 8" :cy="n.y + n.height / 2"
-                r="7" fill="#fff" :stroke="colors(n.level)[1]" stroke-width="1.5"
+                r="7" fill="#fff" :stroke="strokeOf(n)" stroke-width="1.4"
                 @pointerdown.stop.prevent @click.stop="emit('toggle', n.id)" />
         <text v-if="parents.has(n.id)" :x="n.x + n.width + 8" :y="n.y + n.height / 2 + 3"
-              text-anchor="middle" font-size="9" fill="#334155" pointer-events="none">
+              text-anchor="middle" font-size="9" fill="#656c76" pointer-events="none">
           {{ collapsed.has(n.id) ? '+' : '−' }}
         </text>
       </g>
@@ -272,24 +316,22 @@ watch(() => props.resetKey, () => nextTick(focusRoot))
       <span class="z">{{ zoomText }}</span>
       <button title="放大" @click="stepZoom(1.3)">＋</button>
       <span class="sep"></span>
-      <button title="1:1 原始大小，聚焦根节点" @click="focusRoot">1:1</button>
-      <button title="适应全图" @click="fitView">适应全图</button>
-      <span class="tip">滚轮缩放 · 拖拽空白平移 · 点小地图定位并放大</span>
+      <button title="适应全图" @click="fitView">⤢</button>
     </div>
 
-    <div class="mini-wrap">
-      <div class="mini-title">全图导航（点击定位）</div>
+    <div v-if="mini" class="mini-wrap">
+      <div class="mini-title">全图导航</div>
       <svg class="mini" :viewBox="`0 0 ${MINI_W} ${MINI_H}`"
            @pointerdown="onMini" @pointermove="onMiniMove"
            @pointerup="onMiniUp" @pointercancel="onMiniUp"
            @selectstart.prevent @dragstart.prevent>
-        <rect :x="0" :y="0" :width="MINI_W" :height="MINI_H" fill="#f8fafc" />
+        <rect :x="0" :y="0" :width="MINI_W" :height="MINI_H" fill="#fafbfc" />
         <rect v-for="n in visible" :key="n.id"
               :x="miniX(n.x)" :y="miniY(n.y)" :width="miniNodeW(n.width)" :height="miniNodeH(n.height)"
-              :fill="colors(n.level)[1]" opacity="0.65" />
+              :fill="branchColor(n.id)" opacity="0.7" />
         <rect :x="miniView.x" :y="miniView.y" :width="Math.max(miniView.w, 2)"
-              :height="Math.max(miniView.h, 2)" fill="rgba(13,148,136,.14)"
-              stroke="#0d9488" stroke-width="1.5" />
+              :height="Math.max(miniView.h, 2)" fill="rgba(139,124,246,.12)"
+              stroke="#8b7cf6" stroke-width="1.5" />
       </svg>
     </div>
   </div>
@@ -299,15 +341,15 @@ watch(() => props.resetKey, () => nextTick(focusRoot))
 .canvas-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden;
   user-select: none; -webkit-user-select: none; }
 .zoom-bar { position: absolute; left: 12px; top: 12px; z-index: 3; display: flex; align-items: center;
-  gap: 6px; padding: 6px 8px; background: rgba(255,255,255,.94); border: 1px solid #e2e8f0;
-  border-radius: 8px; box-shadow: 0 2px 10px rgba(15,23,42,.08); }
-.zoom-bar button { padding: 4px 9px; font-size: 12px; }
-.zoom-bar .z { min-width: 44px; text-align: center; font-size: 12px; font-weight: 600; color: #0d9488; }
-.zoom-bar .sep { width: 1px; height: 18px; background: #e2e8f0; margin: 0 2px; }
-.zoom-bar .tip { font-size: 11px; color: #94a3b8; margin-left: 4px; }
+  gap: 2px; padding: 4px; background: rgba(255,255,255,.92); border: 1px solid #e8eaed;
+  border-radius: 8px; box-shadow: 0 2px 10px rgba(24,30,40,.06); }
+.zoom-bar button { padding: 3px 8px; font-size: 12px; border: 0; background: transparent; }
+.zoom-bar button:hover { background: #f2f3f5; }
+.zoom-bar .z { min-width: 42px; text-align: center; font-size: 11px; font-weight: 600; color: #656c76; }
+.zoom-bar .sep { width: 1px; height: 16px; background: #e8eaed; margin: 0 2px; }
 .mini-wrap { position: absolute; right: 12px; bottom: 12px; z-index: 3; width: 232px;
-  background: rgba(255,255,255,.94); border: 1px solid #e2e8f0; border-radius: 8px;
-  padding: 6px; box-shadow: 0 2px 10px rgba(15,23,42,.08); }
-.mini-title { font-size: 10px; color: #64748b; margin-bottom: 4px; }
+  background: rgba(255,255,255,.96); border: 1px solid #e8eaed; border-radius: 8px;
+  padding: 6px; box-shadow: 0 4px 18px rgba(24,30,40,.1); }
+.mini-title { font-size: 10px; color: #8a9099; margin-bottom: 4px; }
 .mini { width: 220px; height: 92px; display: block; cursor: crosshair; touch-action: none; }
 </style>
