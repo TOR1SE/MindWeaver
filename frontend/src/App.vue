@@ -59,6 +59,27 @@ const showZoomMenu = ref(false)
 const showMiniMap = ref(false)
 const zoomLabel = ref('100%')
 const canvasRef = ref<InstanceType<typeof MindMapCanvas> | null>(null)
+/** 底部标签栏是真实控件：＋ 新建空白视图，✕ 关闭当前视图，均不删服务端数据、不触发生成。 */
+const viewClosed = ref(false)
+const promptRef = ref<HTMLInputElement | null>(null)
+function newDocument() {
+  viewClosed.value = true
+  aiPrompt.value = ''
+  showGuide.value = true
+  showOutline.value = false
+  status.value = '已新建空白导图 · 在上方写一句主题后点「生成导图」（不会自动生成）'
+  void nextTick(() => promptRef.value?.focus())
+}
+function closeDocument() {
+  viewClosed.value = true
+  selectedId.value = null
+  showOutline.value = false
+  status.value = '已关闭当前导图视图 · 数据未删除，点「＋」新建或刷新恢复最近导图'
+}
+function openDocument() {
+  viewClosed.value = false
+  status.value = '已打开最近一次导图'
+}
 
 const outlineRows = computed(() => {
   const rows: { id: string; label: string; depth: number }[] = []
@@ -564,6 +585,7 @@ async function onImport(e: Event) {
 
 function applyTask(r: TaskData) {
   task.value = r
+  viewClosed.value = false
   selectedId.value = null
   collapsed.value = new Set()
   history.value = []
@@ -1252,7 +1274,7 @@ onMounted(async () => {
       <section class="center">
         <div class="generate-bar">
           <span class="gb-label">✦ AI 生成</span>
-          <input v-model="aiPrompt" class="prompt-in"
+          <input v-model="aiPrompt" ref="promptRef" class="prompt-in"
                  placeholder="写一句主题/提示词，例如：用思维导图讲清 MCP 协议与 Agent 记忆"
                  title="写一句主题即可出图；生成时自动网页搜索参考资料并挂到节点"
                  @keyup.enter="aiFromPrompt" />
@@ -1268,10 +1290,8 @@ onMounted(async () => {
           <span class="sb-step">本地资料</span>
           <input v-model="path" class="path" placeholder="资料路径（可选）" @keyup.enter="generate" />
           <button class="src" :disabled="busy" @click="fileInput?.click()">📄 上传文档</button>
-          <input ref="fileInput" type="file" class="hidden-file" :accept="uploadAccept" @change="onUpload" />
           <button class="src" :disabled="busy" @click="showText = true">✎ 粘贴材料</button>
           <button class="src" :disabled="busy" @click="importInput?.click()">⇲ 导入导图</button>
-          <input ref="importInput" type="file" class="hidden-file" :accept="importAccept" @change="onImport" />
           <input v-model="title" class="title-in" placeholder="中心主题（可选）" />
           <button :disabled="busy" @click="generate">解析生成</button>
           <button :disabled="busy" @click="aiAnalyzeCurrent">AI 分析当前资料</button>
@@ -1280,10 +1300,16 @@ onMounted(async () => {
             {{ sourceHint || (formats ? `支持 ${formats.formats.length} 种资料格式 · ${Object.keys(formats.import_formats).length} 种导图导入` : '加载格式…') }}
           </span>
         </div>
-        <div v-if="!task" class="empty-canvas">
-          <b>还没有导图</b>
-          <p>在上方「① AI 生成」条写一句主题或提示词，点「生成导图」开始；刷新页面只会恢复上次导图，不会自动生成。</p>
-          <p class="hint">也可以点「本地资料 / 导入（可选）」上传文档、粘贴材料或导入已有导图。</p>
+        <div v-if="viewClosed || !task" class="empty-canvas">
+          <b>{{ viewClosed ? '空白工作台' : '还没有导图' }}</b>
+          <p v-if="viewClosed">当前导图视图已关闭/新建，数据没有删除。在上方写一句主题后点「生成导图」即可出图；刷新页面会恢复最近一次已保存的导图，不会自动生成。</p>
+          <template v-else>
+            <p>在上方「✦ AI 生成」条写一句主题或提示词，点「生成导图」开始；刷新页面只会恢复上次导图，不会自动生成。</p>
+            <p class="hint">也可以在「导入 ⌄」里上传文档、粘贴材料或导入已有导图。</p>
+          </template>
+          <div v-if="viewClosed && task" class="btns">
+            <button @click="openDocument">↩ 打开最近导图</button>
+          </div>
         </div>
         <MindMapCanvas v-else :nodes="nodes" :edges="edges" :selected-id="selectedId"
                        :collapsed="collapsed" :mini="showMiniMap" ref="canvasRef" @zoom="zoomLabel = $event" :reset-key="`${task?.id ?? ''}|${metrics?.shape ?? ''}`"
@@ -1858,8 +1884,10 @@ onMounted(async () => {
     </div>
 
     <footer class="statusbar">
-      <div class="tab-chip">思维导图 <span>✕</span></div>
-      <button class="sb-add" title="新建导图（先在生成条写主题）" @click="aiPrompt = ''; showGuide = true">＋</button>
+      <div v-if="!viewClosed" class="tab-chip">思维导图
+        <button class="chip-close" title="关闭当前导图视图（数据不删除）" @click="closeDocument">✕</button>
+      </div>
+      <button class="sb-add" :class="{ on: viewClosed }" title="新建空白导图（写主题后手动生成）" @click="newDocument">＋</button>
       <span class="sb-grow"></span>
       <span class="sb-status" :title="status">{{ status }}</span>
       <button class="sb" @click="showOutline = !showOutline">☰ 大纲</button>
@@ -1867,10 +1895,10 @@ onMounted(async () => {
       <div class="dropdown">
         <button class="sb" @click="menu('zoom')">{{ zoomLabel }} <span class="caret">⌄</span></button>
         <div v-if="showZoomMenu" class="menu up" @click="closeMenus">
-          <button @click="zoomStep(1.3)">放大</button>
-          <button @click="zoomStep(1 / 1.3)">缩小</button>
-          <button @click="zoomReset">1:1 原始大小</button>
-          <button @click="zoomFit">适应全图</button>
+          <button :disabled="viewClosed" @click="zoomStep(1.3)">放大</button>
+          <button :disabled="viewClosed" @click="zoomStep(1 / 1.3)">缩小</button>
+          <button :disabled="viewClosed" @click="zoomReset">1:1 原始大小</button>
+          <button :disabled="viewClosed" @click="zoomFit">适应全图</button>
         </div>
       </div>
       <span class="badge" :class="model?.configured ? 'on' : 'off'">{{ model?.configured ? '模型已配置' : '未配置模型' }}</span>
@@ -2131,7 +2159,10 @@ button.star { background: #fff8ed; border-color: #fce7c3; color: #b45309; font-w
 .statusbar { height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px;
   background: #fff; border-top: 1px solid var(--line); font-size: 11px; color: #8a9099; }
 .tab-chip { background: #f2f3f5; border-radius: 6px 6px 0 0; padding: 7px 10px; font-size: 11px; color: var(--ink); }
-.tab-chip span { color: #b2b8c0; margin-left: 6px; }
+.tab-chip span, .chip-close { color: #b2b8c0; margin-left: 6px; border: 0; background: transparent;
+  padding: 0 3px; font-size: 11px; line-height: 1; }
+.chip-close:hover { color: #dc2626; background: transparent; border: 0; }
+.sb-add.on { background: #f0eeff; color: #6a5cf0; }
 .sb-add, .sb { border: 0; background: transparent; color: #8a9099; font-size: 11px; padding: 5px 8px; border-radius: 5px; }
 .sb-add:hover, .sb:hover { background: #f2f3f5; color: var(--ink); border: 0; }
 .sb-grow { flex: 1; }

@@ -1482,6 +1482,33 @@
       "projects": [],
       "origin": "collected",
       "collected_at": "2026-12-25T11:15:01"
+    },
+    {
+      "id": "K44",
+      "name": "MBTI 测试 - 免费在线16型人格测试",
+      "summary": "4 天之前 · 免费在线MBTI测试，48题速测约5分钟，另有93/144/200题深度版任你选。 涵盖16型人格类型、四维倾向比例、A/T身份维 …",
+      "direction": "agent",
+      "difficulty": 2,
+      "key_tech": [],
+      "prerequisites": [],
+      "related": [],
+      "references": [
+        {
+          "title": "MBTI 测试 - 免费在线16型人格测试",
+          "url": "https://www.16personality.com.cn/mbti-test.html",
+          "type": "web",
+          "origin": "collected",
+          "source": "cn_bing",
+          "source_label": "必应中国",
+          "collected_at": "2026-12-27T04:37:36",
+          "reason": "收藏自 必应中国 实时检索",
+          "score": 3.4,
+          "snippet": "4 天之前 · 免费在线MBTI测试，48题速测约5分钟，另有93/144/200题深度版任你选。 涵盖16型人格类型、四维倾向比例、A/T身份维 …"
+        }
+      ],
+      "projects": [],
+      "origin": "collected",
+      "collected_at": "2026-12-27T04:37:36"
     }
   ]
 }
