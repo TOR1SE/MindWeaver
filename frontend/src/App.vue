@@ -55,6 +55,7 @@ const showExportMenu = ref(false)
 const showParams = ref(false)
 const showMore = ref(false)
 const showPanels = ref(false)
+const showTabsMenu = ref(false)
 const showAbout = ref(false)
 const showOutline = ref(false)
 const showZoomMenu = ref(false)
@@ -113,7 +114,8 @@ function registerTab(r: TaskData) {
 const promptRef = ref<HTMLInputElement | null>(null)
 function newDocument() {
   const k = tabKey()
-  docTabs.value.push({ key: k, taskId: null, title: '新导图' })
+  const blanks = docTabs.value.filter(t => !t.taskId).length
+  docTabs.value.push({ key: k, taskId: null, title: blanks ? `新导图 ${blanks + 1}` : '新导图' })
   activeKey.value = k
   viewClosed.value = true
   selectedId.value = null
@@ -204,11 +206,11 @@ const outlineRows = computed(() => {
 function closeMenus() {
   showInsert.value = false; showImportMenu.value = false; showExportMenu.value = false
   showParams.value = false; showMore.value = false; showZoomMenu.value = false
-  showPanels.value = false
+  showPanels.value = false; showTabsMenu.value = false
 }
-function menu(name: 'insert' | 'import' | 'export' | 'params' | 'more' | 'zoom' | 'panels') {
+function menu(name: 'insert' | 'import' | 'export' | 'params' | 'more' | 'zoom' | 'panels' | 'tabs') {
   const states = { insert: showInsert, import: showImportMenu, export: showExportMenu,
-                   params: showParams, more: showMore, zoom: showZoomMenu, panels: showPanels }
+                   params: showParams, more: showMore, zoom: showZoomMenu, panels: showPanels, tabs: showTabsMenu }
   const was = states[name].value
   closeMenus()
   states[name].value = !was
@@ -1343,6 +1345,35 @@ onMounted(async () => {
       <input ref="fileInput" type="file" class="hidden-file" :accept="uploadAccept" @change="onUpload" />
       <input ref="importInput" type="file" class="hidden-file" :accept="importAccept" @change="onImport" />
     </header>
+    <!-- WPS 式文档标签条：所有已打开的导图并排显示，当前标签为白色卡片，＋ 只追加不覆盖 -->
+    <nav class="tabstrip">
+      <div class="tabstrip-list">
+        <div v-for="t in docTabs" :key="t.key" class="tab-card" :class="{ on: t.key === activeKey }"
+             :title="t.title + (t.taskId ? '' : '（空白标签）')" @click="selectTab(t.key)">
+          <svg class="tab-ico" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="1" y="1" width="14" height="14" rx="3.5" fill="#6a5cf0" />
+            <circle cx="4.4" cy="8" r="1.5" fill="#fff" />
+            <circle cx="11.4" cy="4.4" r="1.25" fill="#fff" />
+            <circle cx="11.4" cy="11.6" r="1.25" fill="#fff" />
+            <path d="M5.8 8 L10.3 5 M5.8 8 L10.3 11" stroke="#fff" stroke-width="1" fill="none" />
+          </svg>
+          <span class="tab-title">{{ t.title }}</span>
+          <button class="tab-x" title="关闭这个标签（数据不删除，其它标签不受影响）" @click.stop="closeTab(t.key)">✕</button>
+        </div>
+        <span v-if="!docTabs.length" class="tab-empty">还没有打开的导图标签 · 点右侧 ＋ 新建</span>
+      </div>
+      <div class="tabstrip-actions">
+        <button class="tab-add" title="新建空白导图标签（写主题后手动生成，已有标签保留）" @click="newDocument">＋</button>
+        <div class="dropdown">
+          <button class="tab-more-btn" title="全部已打开的导图标签" @click="menu('tabs')">⌄</button>
+          <div v-if="showTabsMenu" class="menu right tabs-menu" @click="closeMenus">
+            <div class="menu-title">已打开的导图标签（{{ docTabs.length }}）</div>
+            <button v-for="t in docTabs" :key="t.key" :class="{ on: t.key === activeKey }"
+                    @click="selectTab(t.key)">{{ t.title }}</button>
+          </div>
+        </div>
+      </div>
+    </nav>
     <main class="body">
       <aside v-if="assistantOpen" class="assistant">
         <div class="assistant-head">
@@ -2061,14 +2092,6 @@ onMounted(async () => {
     </div>
 
     <footer class="statusbar">
-      <div class="doc-tabs">
-        <div v-for="t in docTabs" :key="t.key" class="tab-chip" :class="{ on: t.key === activeKey }"
-             :title="`${t.title}${t.taskId ? '' : '（空白）'}`" @click="selectTab(t.key)">
-          <span class="tab-name">{{ t.title }}</span>
-          <button class="chip-close" title="关闭这个标签（数据不删除）" @click.stop="closeTab(t.key)">✕</button>
-        </div>
-        <button class="sb-add" :class="{ on: viewClosed }" title="新建空白导图标签（写主题后手动生成）" @click="newDocument">＋</button>
-      </div>
       <span class="sb-grow"></span>
       <span class="sb-status" :title="status">{{ status }}</span>
       <button class="sb" @click="showOutline = !showOutline">☰ 大纲</button>
@@ -2337,22 +2360,37 @@ button.star { background: #fff8ed; border-color: #fce7c3; color: #b45309; font-w
 .outline-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 8px; background: #c8cdd5; }
 .outline-dot.d0 { background: #8b7cf6; } .outline-dot.d1 { background: #ff6b4a; } .outline-dot.d2 { background: #14b8a6; }
 
+/* 顶部文档标签条（WPS 式） */
+.tabstrip { flex: none; display: flex; align-items: flex-end; gap: 8px; height: 38px; padding: 0 10px;
+  background: #edf0f4; border-bottom: 1px solid var(--line); }
+.tabstrip-list { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 4px;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
+.tabstrip-list::-webkit-scrollbar { height: 3px; }
+.tabstrip-list::-webkit-scrollbar-thumb { background: #cfd4dc; border-radius: 2px; }
+.tab-card { flex: 0 1 auto; min-width: 112px; max-width: 208px; height: 31px; display: flex; align-items: center;
+  gap: 6px; padding: 0 7px 0 9px; margin-bottom: -1px; cursor: pointer; font-size: 12px; color: #6b7280;
+  background: transparent; border: 1px solid transparent; border-bottom: 0; border-radius: 8px 8px 0 0;
+  transition: background .12s, color .12s; }
+.tab-card:hover { background: #e2e6ed; color: #2b2f36; }
+.tab-card.on { background: #fff; color: #1f2329; font-weight: 600; border-color: var(--line);
+  box-shadow: 0 -2px 0 #6a5cf0 inset; }
+.tab-ico { flex: none; width: 15px; height: 15px; }
+.tab-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-x { flex: none; border: 0; background: transparent; color: #9aa1ab; font-size: 11px; line-height: 1;
+  padding: 2px 3px; border-radius: 4px; opacity: 0; }
+.tab-card:hover .tab-x, .tab-card.on .tab-x { opacity: 1; }
+.tab-x:hover { color: #dc2626; background: #fdecec; border: 0; }
+.tab-empty { font-size: 11px; color: #98a0aa; padding: 0 2px 9px; }
+.tabstrip-actions { flex: none; display: flex; align-items: center; gap: 2px; padding-bottom: 5px; }
+.tab-add, .tab-more-btn { border: 0; background: transparent; color: #4b5563; font-size: 15px; line-height: 1;
+  padding: 5px 8px; border-radius: 6px; font-weight: 500; }
+.tab-add:hover, .tab-more-btn:hover { background: #dde2e9; color: #111827; border: 0; }
+.menu.tabs-menu { min-width: 236px; max-height: 320px; overflow-y: auto; }
+.menu.tabs-menu button.on { color: #5b4bd6; font-weight: 600; }
+
 /* 底部状态栏 */
 .statusbar { height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px;
   background: #fff; border-top: 1px solid var(--line); font-size: 11px; color: #8a9099; }
-.doc-tabs { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 52vw;
-  overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; padding-top: 4px; }
-.doc-tabs::-webkit-scrollbar { height: 3px; }
-.doc-tabs::-webkit-scrollbar-thumb { background: #d8dbe0; border-radius: 2px; }
-.tab-chip { display: flex; align-items: center; gap: 4px; flex: none; max-width: 184px; cursor: pointer;
-  background: #f2f3f5; border-radius: 6px 6px 0 0; padding: 7px 8px 7px 11px; font-size: 11px; color: #6b7280;
-  border: 1px solid transparent; border-bottom: 0; transition: background .12s, color .12s; }
-.tab-chip:hover { background: #e9ebef; color: var(--ink); }
-.tab-chip.on { background: #fff; color: var(--ink); font-weight: 600; border-color: var(--line); box-shadow: 0 -1px 0 #6a5cf0 inset; }
-.tab-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
-.chip-close { color: #b2b8c0; flex: none; border: 0; background: transparent;
-  padding: 0 3px; font-size: 11px; line-height: 1; border-radius: 3px; }
-.chip-close:hover { color: #dc2626; background: #fdecec; border: 0; }
 .sb-add.on { background: #f0eeff; color: #6a5cf0; }
 .sb-add, .sb { border: 0; background: transparent; color: #8a9099; font-size: 11px; padding: 5px 8px; border-radius: 5px; }
 .sb-add:hover, .sb:hover { background: #f2f3f5; color: var(--ink); border: 0; }
