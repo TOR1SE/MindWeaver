@@ -26,16 +26,22 @@ const byId = computed(() => new Map(props.nodes.map(n => [n.id, n])))
 const parents = computed(() => new Set(props.edges.map(e => e.from)))
 /** 每个节点归属的一级分支序号，用于配色与曲线颜色。 */
 const branchIdx = computed(() => {
-  const rootIds = props.nodes.filter(n => !n.parent).map(n => n.id)
+  const lookup = byId.value
+  // 一级分支 = 根节点的直系子节点；每个节点继承自己所属一级分支的颜色
+  const mainIds = props.nodes.filter(n => {
+    const p = n.parent ? lookup.get(n.parent) : null
+    return !!p && !p.parent
+  }).map(n => n.id)
   const m = new Map<string, number>()
   props.nodes.forEach(n => {
-    let cur = n, guard = 0
+    let cur = n, guard = 0, main: string | null = null
     while (cur.parent && guard++ < 60) {
-      const p = byId.value.get(cur.parent)
+      const p = lookup.get(cur.parent)
       if (!p) break
+      if (!p.parent) { main = cur.id; break }
       cur = p
     }
-    const i = rootIds.indexOf(cur.id)
+    const i = main ? mainIds.indexOf(main) : -1
     m.set(n.id, i < 0 ? 0 : i % BRANCH.length)
   })
   return m

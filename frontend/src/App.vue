@@ -47,12 +47,14 @@ const exportBusy = ref(false)
 
 // ---- 洗炼后的界面状态：冗余功能收进下拉 / 折叠，能力不删 ----
 const assistantOpen = ref(true)
+const inspectorOpen = ref(true)
 const showGuide = ref(true)
 const showInsert = ref(false)
 const showImportMenu = ref(false)
 const showExportMenu = ref(false)
 const showParams = ref(false)
 const showMore = ref(false)
+const showPanels = ref(false)
 const showAbout = ref(false)
 const showOutline = ref(false)
 const showZoomMenu = ref(false)
@@ -93,14 +95,30 @@ const outlineRows = computed(() => {
 function closeMenus() {
   showInsert.value = false; showImportMenu.value = false; showExportMenu.value = false
   showParams.value = false; showMore.value = false; showZoomMenu.value = false
+  showPanels.value = false
 }
-function menu(name: 'insert' | 'import' | 'export' | 'params' | 'more' | 'zoom') {
+function menu(name: 'insert' | 'import' | 'export' | 'params' | 'more' | 'zoom' | 'panels') {
   const states = { insert: showInsert, import: showImportMenu, export: showExportMenu,
-                   params: showParams, more: showMore, zoom: showZoomMenu }
+                   params: showParams, more: showMore, zoom: showZoomMenu, panels: showPanels }
   const was = states[name].value
   closeMenus()
   states[name].value = !was
 }
+/** 右侧属性面板可回收；收起期间由顶栏「⋯」入口进入各面板，点选即自动展开。 */
+function toggleInspector() {
+  inspectorOpen.value = !inspectorOpen.value
+  status.value = inspectorOpen.value
+    ? '已展开右侧属性面板'
+    : '已收起右侧属性面板 · 点顶栏「◧ 格式」或「⋯」可再展开'
+}
+function showPanel(t: Tab) {
+  inspectorOpen.value = true
+  tab.value = t
+  status.value = `已展开右侧属性面板：${PANEL_NAMES[t]}`
+}
+const PANEL_NAMES: Record<Tab, string> = { node: '节点', knowledge: '知识库', web: '网页搜索',
+  refs: '资料', practice: '巩固练习与掌握度', report: '五维可解释评测',
+  stats: '项目统计与质量指标', chat: '对话' }
 function zoomStep(f: number) { canvasRef.value?.stepZoom(f); showZoomMenu.value = false }
 function zoomFit() { canvasRef.value?.fitView(); showZoomMenu.value = false }
 function zoomReset() { canvasRef.value?.focusRoot(); showZoomMenu.value = false }
@@ -669,6 +687,7 @@ function onSelect(id: string) {
   selectedId.value = id
   editLabel.value = findNode(task.value?.structure ?? null, id)?.label ?? ''
   tab.value = 'node'
+  if (!inspectorOpen.value) status.value = `已选中「${editLabel.value}」· 点顶栏「◧ 格式」展开节点详情`
 }
 function onToggle(id: string) {
   const s = new Set(collapsed.value)
@@ -1161,6 +1180,25 @@ onMounted(async () => {
           </div>
         </div>
         <button class="tb" @click="openModel">模型服务</button>
+        <div v-if="!inspectorOpen" class="dropdown">
+          <button class="tb" title="面板入口（点选后自动展开右侧属性面板）" @click="menu('panels')">⋯</button>
+          <div v-if="showPanels" class="menu right" @click="closeMenus">
+            <div class="menu-title">面板入口（自动展开右栏）</div>
+            <button @click="showPanel('node')">节点</button>
+            <button @click="showPanel('refs')">资料</button>
+            <button @click="showPanel('web')">网页搜索</button>
+            <button @click="showPanel('knowledge')">知识库</button>
+            <button @click="showPanel('practice')">巩固练习与掌握度</button>
+            <button @click="showPanel('report')">五维可解释评测</button>
+            <button @click="showPanel('stats')">项目统计与质量指标</button>
+            <button @click="showGenerationChat">查看生成对话</button>
+            <button @click="showOutline = true">打开大纲</button>
+            <button @click="openModel">模型服务设置</button>
+          </div>
+        </div>
+        <button class="tb" :class="{ on: inspectorOpen }"
+                :title="inspectorOpen ? '收起右侧属性面板' : '展开右侧属性面板'"
+                @click="toggleInspector">◧ <span>格式</span></button>
         <button class="share" @click="showAbout = true">分享</button>
       </div>
       <input ref="fileInput" type="file" class="hidden-file" :accept="uploadAccept" @change="onUpload" />
@@ -1316,7 +1354,7 @@ onMounted(async () => {
                        @select="onSelect" @toggle="onToggle"
                        @move="onMove" @refs="onRefs" />
       </section>
-      <aside class="inspector">
+      <aside v-if="inspectorOpen" class="inspector">
         <div class="inspector-tabs">
           <button :class="{ on: tab === 'node' }" @click="tab = 'node'">节点</button>
           <button :class="{ on: tab === 'refs' }" @click="tab = 'refs'">资料</button>
@@ -1956,6 +1994,7 @@ input, textarea, select { font-family: inherit; color: var(--ink); }
 .tb { border: 0; background: transparent; color: #656c76; font-size: 12px; padding: 6px 8px;
   border-radius: 6px; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .tb:hover:not(:disabled) { background: #f2f3f5; color: var(--ink); border: 0; }
+.tb.on { background: #f0eeff; color: #6a5cf0; }
 .caret { color: #aab1ba; font-size: 10px; }
 .share { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600;
   padding: 6px 14px; border-radius: 6px; font-size: 12px; }
