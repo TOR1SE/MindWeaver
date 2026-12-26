@@ -37,7 +37,7 @@ def main() -> None:
         to_markdown_outline(res["root"], references=res["references"],
                             knowledge_hits=res["knowledge_hits"]), encoding="utf-8")
     (out / "references.md").write_text(
-        to_references_markdown(res["references"], KB.projects), encoding="utf-8")
+        to_references_markdown(res["references"]), encoding="utf-8")
     (out / "knowledge_hits.json").write_text(to_json(res["knowledge_hits"]), encoding="utf-8")
     report = {
         "source": res["meta"]["source"],

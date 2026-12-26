@@ -1,4 +1,4 @@
-"""MindWeaver REST API：导图任务、AI 知识点与参考链接、练习掌握度、五维评测。"""
+"""MindWeaver REST API：导图任务、AI 知识点与参考链接、知识库管理。"""
 from __future__ import annotations
 
 import json
@@ -30,8 +30,6 @@ from backend.mindweaver.models import LayoutNode, LayoutResult, Node
 from backend.mindweaver.parsers import _EXT_MAP, parse_file
 from backend.mindweaver.pipeline import (annotate_knowledge, collect_references,
                                          relayout, run_pipeline)
-from backend.mindweaver.practice import MasteryStore, PracticeEngine, to_practice_markdown
-from backend.mindweaver.report import evaluate, radar_svg, to_report_markdown
 from backend.mindweaver.store import TaskStore
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,8 +42,6 @@ MAX_UPLOAD = 20 * 1024 * 1024
 
 app = FastAPI(title="MindWeaver", version="2.0")
 store = TaskStore(str(DB))
-mastery = MasteryStore(str(BACKEND / "data" / "mastery.db"))
-practice = PracticeEngine()
 chat_store = chat_engine.ChatStore()
 
 
@@ -80,17 +76,6 @@ class EditRequest(BaseModel):
 class AnswerRequest(BaseModel):
     question: str
     top_k: int = 3
-
-
-class PracticeRequest(BaseModel):
-    knowledge_id: str
-    count: int = 3
-
-
-class CheckRequest(BaseModel):
-    knowledge_id: str
-    qid: str
-    answer: Any
 
 
 class LinkRequest(BaseModel):
@@ -170,9 +155,7 @@ EXPORT_NAMES = {
     "svg": ("导图", "svg", "image/svg+xml"),
     "markdown": ("大纲", "md", "text/markdown"),
     "references/markdown": ("参考链接", "md", "text/markdown"),
-    "report/markdown": ("评测报告", "md", "text/markdown"),
     "json": ("任务数据", "json", "application/json"),
-    "radar": ("雷达图", "svg", "image/svg+xml"),
 }
 
 
@@ -234,7 +217,7 @@ def all_references() -> dict:
 @app.get("/api/references/markdown")
 def references_markdown() -> Response:
     r = KB.references()
-    return _attachment(to_references_markdown(r["links"], r["projects"]),
+    return _attachment(to_references_markdown(r["links"]),
                        "MindWeaver_全库参考链接.md", "text/markdown")
 
 
@@ -257,11 +240,6 @@ def live_references(query: str = Query(..., min_length=1), limit: int = 40,
             "knowledge_base_separate": True}
 
 
-@app.get("/api/projects")
-def reference_projects() -> list[dict]:
-    return KB.projects
-
-
 @app.get("/api/knowledge/{kid}/related")
 def knowledge_related(kid: str) -> list[dict]:
     if not KB.get(kid):
@@ -275,11 +253,8 @@ def knowledge_get(kid: str) -> dict:
     if not k:
         raise HTTPException(404, f"知识点不存在：{kid}")
     return {**k, "direction_name": KB.dir_by_id[k["direction"]]["name"],
-            "related_items": KB.related(kid),
-            "reference_projects": [p for p in KB.projects if p["name"] in k.get("projects", [])]}
+            "related_items": KB.related(kid)}
 
-
-# ---------------- 巩固练习与掌握度 ----------------
 
 # ---------------- 知识库管理：知识点 / 参考链接 / 方向 的增删改查 ----------------
 
@@ -346,53 +321,6 @@ def direction_delete(did: str) -> dict:
     return _kb_call(KB.delete_direction, did)
 
 
-@app.get("/api/practice/mastery")
-def mastery_all() -> dict:
-    return {"items": mastery.all(), "stats": mastery.stats()}
-
-
-@app.post("/api/practice/generate")
-def practice_generate(req: PracticeRequest) -> dict:
-    try:
-        return practice.generate(req.knowledge_id, req.count)
-    except KeyError as exc:
-        raise HTTPException(404, str(exc)) from exc
-
-
-@app.post("/api/practice/check")
-def practice_check(req: CheckRequest) -> dict:
-    try:
-        result = practice.check(req.knowledge_id, req.qid, req.answer)
-    except KeyError as exc:
-        raise HTTPException(404, str(exc)) from exc
-    return {**result, "mastery": mastery.record(req.knowledge_id, result["correct"])}
-
-
-@app.get("/api/practice/{kid}/markdown")
-def practice_markdown(kid: str) -> Response:
-    try:
-        return _attachment(to_practice_markdown(practice.generate(kid)),
-                           f"MindWeaver_巩固练习_{kid}.md", "text/markdown")
-    except KeyError as exc:
-        raise HTTPException(404, str(exc)) from exc
-
-
-# ---------------- 资料输入 ----------------
-
-def _safe_name(name: str, ext: str) -> str:
-    base = re.sub(r"[^\w.\-\u4e00-\u9fff]", "_", Path(name).stem)[:60] or "资料"
-    return f"{uuid.uuid4().hex[:8]}_{base}{ext}"
-
-
-@app.get("/api/formats")
-def supported_formats() -> dict:
-    """前端展示可导入的资料类型。"""
-    return {"formats": sorted(_EXT_MAP),
-            "import_formats": FORMAT_LABELS,
-            "max_upload_mb": MAX_UPLOAD // 1024 // 1024,
-            "hint": "Markdown / TXT / HTML 按标题层级解析，DOCX / PDF 按样式与字号分档，图片走可选 OCR 适配层；也可直接导入已有导图文件"}
-
-
 @app.post("/api/upload")
 async def upload_document(file: UploadFile = File(...)) -> dict:
     """上传本地资料，落盘后返回可直接传给 /api/tasks 的相对路径。"""
@@ -416,7 +344,7 @@ async def import_diagram(file: UploadFile = File(...), title: str = "",
                          shape: str = "mindmap") -> dict:
     """导入外部导图文件：检测格式 → 解析 → 归一化 → 同一条布局/知识关联流水线。
 
-    对齐 genai-mindmap 的 importing 层：只解析、结果标为 dirty（未保存），
+    导入层：只解析、结果标为 dirty（未保存），
     不额外写一份资料文件，失败时不会留下半张图。
     """
     raw = await file.read()
@@ -453,7 +381,7 @@ def submit_text(req: TextRequest) -> dict:
             "size": len(text.encode("utf-8")), "format": "md"}
 
 
-# ---------------- AI 多轮对话（复用 genai-mindmap 的选区/大纲上下文范式） ----------------
+# ---------------- AI 多轮对话（选区 / 大纲上下文） ----------------
 
 @app.post("/api/chat/sessions")
 def chat_session_create(req: ChatSessionRequest) -> dict:
@@ -571,7 +499,7 @@ def _ai_generate(req: AIGenerateRequest, on_stage=None) -> dict:
                res["layout"].metrics, res["merge_log"],
                res["references"], res["knowledge_hits"], g)
     # 生成导图本身就是一轮对话：把用户提示词与四段式各阶段结果写成会话首轮，
-    # 之后用户可在「对话」页基于这张图连续追问（复用 genai-mindmap 的多轮上下文范式）。
+    # 之后用户可在「对话」页基于这张图连续追问（多轮上下文沿用同一会话）。
     sid = chat_store.create(tid, f"生成对话：{topic[:20]}")["id"]
     conv = g.get("conversation") or []
     if conv:
@@ -609,7 +537,7 @@ def analyze_document(req: AIGenerateRequest) -> dict:
 def generate_stream(req: AIGenerateRequest) -> StreamingResponse:
     """SSE 版四段式生成：先推开始事件，再逐阶段推对话节点，最后一帧给完整任务。
 
-    对齐 genai-mindmap 的 /api/agent/runs/stream：界面不会转圈到生成结束才出图。
+    SSE 逐阶段推送：界面不会转圈到生成结束才出图。
     每个 stage 带 index/elapsed，前端可直接按顺序渲染成「生成对话」气泡，
     生成中断时 error 事件带最后阶段名，便于把失败也显示成一条对话节点。
     """
@@ -805,41 +733,13 @@ def task_conversation(tid: str) -> dict:
             "stages": g.get("stages", []), "chat_session_id": sid}
 
 
-@app.get("/api/tasks/{tid}/report")
-def task_report(tid: str) -> dict:
-    t = store.get(tid)
-    if not t:
-        raise HTTPException(404, f"任务不存在：{tid}")
-    return evaluate(t)
-
-
-@app.get("/api/tasks/{tid}/radar")
-def task_radar(tid: str, download: int = 0) -> Response:
-    t = store.get(tid)
-    if not t:
-        raise HTTPException(404, f"任务不存在：{tid}")
-    svg = radar_svg(evaluate(t))
-    if download:
-        return _attachment(svg, _export_filename(t, "radar"), "image/svg+xml")
-    return Response(svg, media_type="image/svg+xml")  # 页面内 <img> 仍内联展示
-
-
-@app.get("/api/tasks/{tid}/report/markdown")
-def task_report_markdown(tid: str) -> Response:
-    t = store.get(tid)
-    if not t:
-        raise HTTPException(404, f"任务不存在：{tid}")
-    return _attachment(to_report_markdown(evaluate(t)),
-                       _export_filename(t, "report/markdown"), "text/markdown")
-
-
 @app.get("/api/tasks/{tid}/references")
 def task_references(tid: str) -> dict:
     t = store.get(tid)
     if not t:
         raise HTTPException(404, f"任务不存在：{tid}")
     refs = collect_references(Node.from_dict(t["structure"]))
-    return {"total": len(refs), "projects": KB.projects, "references": refs}
+    return {"total": len(refs), "references": refs}
 
 
 @app.post("/api/tasks/{tid}/references/refresh")
@@ -881,7 +781,7 @@ def task_references_markdown(tid: str) -> Response:
     if not t:
         raise HTTPException(404, f"任务不存在：{tid}")
     refs = collect_references(Node.from_dict(t["structure"]))
-    return _attachment(to_references_markdown(refs, KB.projects),
+    return _attachment(to_references_markdown(refs),
                        _export_filename(t, "references/markdown"), "text/markdown")
 
 

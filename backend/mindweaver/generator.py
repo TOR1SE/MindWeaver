@@ -1,11 +1,11 @@
 """四段式 AI 导图生成：骨架 → 结构 → 说明 → 实时参考链接。
 
-复用 genai-mindmap 的生成范式（其 backend/app/agent/tools.py）：
+生成范式分四步：
   * ``_plan_ask`` 先只定一级分支，``_slice_structure`` 再写整棵树，
     ``_detail_ask`` 分开写每个节点的说明，最后按外部检索候选挂接参考链接；
   * ``FULL_TEXT_MATERIAL_CHARS = 50_000``：材料装得下就整份进上下文，
     超过才按支检索（这里退化为按分支切片段）；
-  * 结构那一轮的 user 末尾紧挨输出位置重申引用规则（参考仓库的实测教训：
+  * 结构那一轮的 user 末尾紧挨输出位置重申引用规则（实测教训：
     写在 system 里、隔着一万字时模型一条引用都不写）；
   * 节点挂 ``source_refs`` 形态的原文字符区间，且引文必须逐字等于原文，
     对不上就不写引用——不伪造可核验数据；
@@ -83,7 +83,7 @@ class GenerationFailure(Exception):
 
 
 def _inventory(materials: list[dict[str, str]]) -> str:
-    """复用 genai-mindmap 的 _material_inventory：份数 / 文件名 / 字数。"""
+    """材料清单：份数 / 文件名 / 字数。"""
     if not materials:
         return ""
     lines = [f"材料清单：共 {len(materials)} 份，合计 {sum(len(m['text']) for m in materials)} 字。"]

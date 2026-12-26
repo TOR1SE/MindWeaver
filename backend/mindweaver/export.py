@@ -98,9 +98,9 @@ def to_markdown_outline(root: Node, title: str = "MindWeaver 导出的大纲",
     return body
 
 
-def to_references_markdown(references: list[dict], projects: list[dict]) -> str:
+def to_references_markdown(references: list[dict]) -> str:
     lines = ["# AI 知识点参考链接总表", "",
-             f"共 {len(references)} 条去重参考链接，{len(projects)} 个课程参考项目。", ""]
+             f"共 {len(references)} 条去重参考链接。", ""]
     for r in references:
         origin = ("AI 实时检索 · " + str(r.get("source_label") or r.get("source") or "")
                   if r.get("origin") == "ai_live" else "内置知识点库")
@@ -111,9 +111,4 @@ def to_references_markdown(references: list[dict], projects: list[dict]) -> str:
             extra += f"；挂接理由：{r['reason']}"
         lines.append(f"- [{r['title']}]({r['url']})" + extra
                      + (f" 关联节点：{'、'.join(r['nodes'][:3])}" if r.get("nodes") else ""))
-    lines += ["", "## 课程参考项目", ""]
-    for p in projects:
-        lines.append(f"- [{p['name']}]({p['url']})（{p['stack']}）")
-        for b in p["borrow"]:
-            lines.append(f"  - 可借鉴：{b}")
     return "\n".join(lines) + "\n"

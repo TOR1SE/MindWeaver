@@ -59,12 +59,13 @@ class TestKnowledgeCrud(unittest.TestCase):
         self.assertEqual(self.kb.stats()["reference_link_count"], self.base_links)
 
     def test_direction_crud(self):
+        base = len(self.kb.directions())
         self.kb.add_direction({"id": "test_dir", "name": "测试方向", "tech": "T", "scene": "S"})
-        self.assertEqual(len(self.kb.directions()), 8)
+        self.assertEqual(len(self.kb.directions()), base + 1)
         self.kb.update_direction("test_dir", {"name": "测试方向改"})
         self.assertEqual(self.kb.dir_by_id["test_dir"]["name"], "测试方向改")
         self.kb.delete_direction("test_dir")
-        self.assertEqual(len(self.kb.directions()), 7)
+        self.assertEqual(len(self.kb.directions()), base)
 
     def test_validation_errors(self):
         with self.assertRaises(ValueError):
@@ -79,6 +80,7 @@ class TestKnowledgeCrud(unittest.TestCase):
             self.kb.delete_item("NOPE")
         self.kb.add_item({"name": "占位", "summary": "x", "direction": "agent"})
         self.kb.add_direction({"id": "busy_dir", "name": "占用方向"})
-        self.kb.update_item("K43", {"direction": "busy_dir"})
+        busy_id = self.kb.items[-1]["id"]
+        self.kb.update_item(busy_id, {"direction": "busy_dir"})
         with self.assertRaises(ValueError):
             self.kb.delete_direction("busy_dir")

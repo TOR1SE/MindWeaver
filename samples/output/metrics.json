@@ -1,6 +1,6 @@
 {
   "source": "AI知识点导览.md",
-  "blocks": 320,
+  "blocks": 90,
   "params": {
     "strategy": "rule",
     "dedup_threshold": 0.85,
@@ -12,20 +12,20 @@
   },
   "metrics": {
     "shape": "mindmap",
-    "node_count": 244,
-    "edge_count": 243,
+    "node_count": 67,
+    "edge_count": 66,
     "overlap_pairs": 0,
     "overlap_rate": 0.0,
     "crossing_edges": 0,
     "geometric_crossings": 0,
     "depth_deviation": 0.0,
-    "canvas_utilization": 0.0839,
-    "reference_node_count": 228,
-    "reference_coverage": 0.9344,
-    "knowledge_node_count": 76,
-    "knowledge_coverage": 0.3115
+    "canvas_utilization": 0.0838,
+    "reference_node_count": 57,
+    "reference_coverage": 0.8507,
+    "knowledge_node_count": 23,
+    "knowledge_coverage": 0.3433
   },
   "merge_log": [],
-  "reference_count": 75,
-  "knowledge_hit_count": 76
+  "reference_count": 24,
+  "knowledge_hit_count": 23
 }

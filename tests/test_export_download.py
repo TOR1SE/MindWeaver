@@ -27,7 +27,6 @@ EXPORTS = [
     ("svg", "image/svg+xml", ".svg", "导图"),
     ("markdown", "text/markdown", ".md", "大纲"),
     ("references/markdown", "text/markdown", ".md", "参考链接"),
-    ("report/markdown", "text/markdown", ".md", "评测报告"),
     ("json", "application/json", ".json", "任务数据"),
 ]
 
@@ -74,18 +73,6 @@ class TestExportRoutes(unittest.TestCase):
                 self.assertIn(label, unquote(d))
                 self.assertTrue(r.headers["content-type"].startswith(mime))
                 self.assertTrue(len(r.content) > 20, f"{fmt} 内容为空")
-
-    def test_radar_inline_by_default_and_download_on_flag(self):
-        inline = self.client.get("/api/tasks/t_export_1/radar")
-        self.assertEqual(inline.status_code, 200)
-        self.assertNotIn("attachment", inline.headers.get("content-disposition", ""))
-        self.assertTrue(inline.headers["content-type"].startswith("image/svg+xml"))
-
-        down = self.client.get("/api/tasks/t_export_1/radar?download=1")
-        self.assertEqual(down.status_code, 200)
-        self.assertTrue(down.headers["content-disposition"].startswith("attachment;"))
-        self.assertIn("雷达图", unquote(down.headers["content-disposition"]))
-        self.assertEqual(down.content, inline.content)
 
     def test_global_markdown_exports_are_downloads(self):
         for url in ("/api/references/markdown",):

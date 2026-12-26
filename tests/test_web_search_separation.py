@@ -99,7 +99,7 @@ class SeparateKnowledgeBase(unittest.TestCase):
         root.children = [n]
         k = {"id": "K01", "name": "MCP 协议", "score": 0.93,
              "summary": "工具接入规范", "key_tech": ["MCP"],
-             "references": [{"title": "课程方向静态文献", "url": "https://e/static", "type": "doc"}]}
+             "references": [{"title": "静态文献（不应出现在导图上）", "url": "https://e/static", "type": "doc"}]}
         with patch.object(pipeline.KB, "search", return_value=[k]):
             hits = pipeline.annotate_knowledge(root, 0.5)
         self.assertEqual(len(hits), 1)

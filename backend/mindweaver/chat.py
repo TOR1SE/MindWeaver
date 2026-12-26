@@ -1,11 +1,11 @@
 """AI 多轮对话：把当前导图大纲、选中节点资料与本轮网页实时资料注入上下文，消息逐轮累积。
 
-复用 genai-mindmap ``agent/service.py`` 的对话范式：
+上下文构造沿用三条约定：
   - ``selection_text``：选中节点渲染成「节点 + 从根到这里的标题链」，空选区返回空串
   - ``outline_text``：带节点 id 的大纲，模型才能引用具体节点而不是靠文字猜
   - ``_initial_messages`` / ``_refresh_outline``：messages 累积多轮，但 system[0]
     每轮用**最新**的树重建（否则模型刚加的节点没有 id 可引用，只能整张重来）
-  - 模型可输出 ``mindmap-patch`` 补丁块改导图，对应参考项目的工具调用循环
+  - 模型可输出 ``mindmap-patch`` 补丁块改导图，等价于一次受限的工具调用
 
 V11 两条硬规则：
   * 每轮先按选中节点/问题做国内优先的实时网页搜索，把命中作为「本轮网页实时资料」
@@ -159,7 +159,7 @@ class ChatStore:
         self.conn.close()
 
 
-# ---------------- 上下文构造（复用 genai-mindmap 的选区/大纲范式） ----------------
+# ---------------- 上下文构造（选区 + 带 id 大纲） ----------------
 
 def path_to(root: Node | None, node_id: str) -> list[Node] | None:
     if not root or not node_id:

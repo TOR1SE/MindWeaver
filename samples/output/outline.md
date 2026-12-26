@@ -1,402 +1,121 @@
 # MindWeaver 导出的大纲
 
 - AI 知识点导览（含参考链接）
-  - AI智能体与智能工作流
-    - 涉及技术：大语言模型API、Agent开发框架、工具
-    - 大语言模型推理与提示工程（K01，难度 2）
-      - 利用思维链与 ReAct 范式让模型显式给出推理步骤（AI 知识点 K01）
-      - 关键技术：Prompt 模板、Chain-of-Th
-      - 关联知识点：K02、K05
-    - Function Calling 与工具调用（K02
-      - 模型按结构化参数声明选择并调用外部工具，把自然语言意（AI 知识点 K02）
-      - 关键技术：工具注册表、JSON Schema 参数、
+  - 大模型与提示工程
+    - 涉及技术：提示设计、上下文组织、少样本示例、结构化输
+    - 提示工程与上下文组织（K01，难度 1）
+      - 用清晰的任务说明、角色设定、示例与输出格式约束，把上（AI 知识点 K01）
+      - 关键技术：系统提示、少样本示例、上下文裁剪、输出格式（AI 知识点 K01）
+      - 关联知识点：K02、K03
+    - 思维链与推理提示（K02，难度 2）
+      - 让模型显式给出中间推理步骤，可显著提升多步推理与规划（AI 知识点 K02）
+      - 关键技术：Chain-of-Thought、ReAc
       - 前置知识点：K01
-      - 关联知识点：K03、K04
-    - MCP 工具协议（K03，难度 3）
-      - Model Context Protocol 以统一
-      - 关键技术：MCP Server/Client、资源与
-      - 前置知识点：K02
-      - 关联知识点：K05
-    - 工作流编排与 DAG 调度（K04，难度 3）
-      - 把多步骤任务建模为有向无环图，节点为工具或模型调用，（AI 知识点 K04）
-      - 关键技术：DAG 拓扑排序、状态机持久化、参数化运行（AI 知识点 K04）
-      - 前置知识点：K02
-      - 关联知识点：K03、K17
-    - 多智能体协作与角色分工（K05，难度 3）
-      - 为不同智能体设定角色、流派与发言顺序，通过消息总线与（AI 知识点 K05）
-      - 关键技术：角色画像、回合制消息总线、预算与限流（AI 知识点 K05）
-      - 前置知识点：K01、K04
-      - 关联知识点：K39、K41
-    - 智能体记忆与上下文管理（K06，难度 3）
-      - 区分短期会话上下文与长期记忆，通过摘要、检索与淘汰策（AI 知识点 K06）
-      - 关键技术：会话摘要、记忆检索、上下文窗口控制（AI 知识点 K06）
-      - 前置知识点：K01、K10
-      - 关联知识点：K08
-  - 智能知识库与信息处理
-    - 参考场景：课程知识问答、科研论文阅读与分析、智能文档
-    - 文档解析与结构化中间表示（K07，难度 2）
-      - 把 PDF/Word/Markdown/HTML/图
-      - 关键技术：版面与标题层级识别、中间表示 Block、
-      - 关联知识点：K08、K12、K35
-    - 文本切分与 TF-IDF / BM25 检索（K08（AI 知识点 K08）
-      - 按章节或固定窗口切分文本，用词频-逆文档频率或 BM（AI 知识点 K08）
-      - 关键技术：分块与去停用词、TF-IDF 余弦、BM2
-      - 前置知识点：K07
-      - 关联知识点：K09、K10
-    - 向量嵌入与语义检索（K09，难度 3）
-      - 把文本映射为向量并用近似最近邻检索语义相近片段，弥补（AI 知识点 K09）
-      - 关键技术：嵌入模型、向量库、近似最近邻（AI 知识点 K09）
-      - 前置知识点：K08
-      - 关联知识点：K10、K34
-    - RAG 检索增强生成（K10，难度 3）
-      - 先检索资料再把命中片段连同问题交给模型，使回答有据可（AI 知识点 K10）
-      - 关键技术：检索—重排—生成链路、引用标注、无模型降级（AI 知识点 K10）
-      - 前置知识点：K08、K09
-      - 关联知识点：K12、K38
-    - 信息抽取与知识图谱（K11，难度 3）
-      - 从非结构化文本中抽取实体、关系与层级，构建无环节点树（AI 知识点 K11）
-      - 关键技术：关键短语抽取、相似度去重、无环树构建（AI 知识点 K11）
-      - 前置知识点：K07、K08
-      - 关联知识点：K12、K31
-    - 引用溯源与可核验生成（K12，难度 2）
-      - 为每个生成节点挂 source_refs（来源+引文
-      - 关键技术：source_refs 数据结构、字符区间
-      - 前置知识点：K07
-      - 关联知识点：K10、K42
-  - AI赋能软件工程
-    - 涉及技术：代码理解与生成、静态代码分析、自动化测试、
-    - 代码静态分析与 AST（K13，难度 2）
-      - 在不执行代码的前提下解析抽象语法树，检查语法、依赖导（AI 知识点 K13）
-      - 关键技术：ast.parse、依赖导入探测、语法与结（AI 知识点 K13）
-      - 关联知识点：K16、K18
-    - 自动化测试用例生成（K14，难度 2）
-      - 由需求、错题或知识点模板批量生成测试用例与同类练习，（AI 知识点 K14）
-      - 关键技术：用例模板、参数化测试、回归验证（AI 知识点 K14）
-      - 前置知识点：K13
-      - 关联知识点：K37、K42
-    - 日志分析与异常诊断（K15，难度 2）
-      - 结构化记录任务轨迹、工具调用与异常分类，按失败类型做（AI 知识点 K15）
-      - 关键技术：结构化日志、失败分类、重试与止损（AI 知识点 K15）
-      - 前置知识点：K13
-      - 关联知识点：K18
-    - 代码仓库体检与依赖探测（K16，难度 3）（AI 知识点 K16）
-      - 识别项目语言、目录形态、依赖清单与测试入口，自动执行（AI 知识点 K16）
-      - 关键技术：目录与依赖探测、冒烟检查、重型依赖熔断（AI 知识点 K16）
-      - 前置知识点：K13
-      - 关联知识点：K17
-    - 接口契约与 OpenAPI 快照（K17，难度 2）（AI 知识点 K17）
-      - 以机器可读契约约束前后端字段，导出接口快照并做版本差（AI 知识点 K17）
-      - 关键技术：OpenAPI/Swagger、Pydan
-      - 前置知识点：K04
-      - 关联知识点：K18
-    - CI/CD 与文档断言一致性（K18，难度 3）
-      - 把 lint、测试、构建、文档断言与接口快照检查串进（AI 知识点 K18）
-      - 关键技术：流水线门禁、文档—代码对表、构建产物校验（AI 知识点 K18）
-      - 前置知识点：K14、K17
-      - 关联知识点：K42
-  - 计算机视觉与智能感知
-    - 涉及技术：数字图像处理、深度学习、目标检测与跟踪、特
-    - 数字图像处理基础（K19，难度 1）
-      - 是视频抽帧、图像去噪、透视标定与可视化渲染的公共基础（AI 知识点 K19）
-      - 关键技术：OpenCV、图像变换、阈值与形态学（AI 知识点 K19）
-      - 关联知识点：K22、K35
-    - 目标检测（YOLO 系列）（K20，难度 3）
-      - 以单阶段检测网络输出目标框与置信度，轻量模型可在 C（AI 知识点 K20）
-      - 关键技术：检测框与置信度、场景微调、mAP / 召回（AI 知识点 K20）
-      - 前置知识点：K19
-      - 关联知识点：K21、K24
-    - 多目标跟踪与 ID 保持（K21，难度 3）
-      - 以卡尔曼运动预测加匈牙利匹配关联跨帧检测框，处理遮挡（AI 知识点 K21）
-      - 关键技术：卡尔曼预测、匈牙利匹配、ID Switch（AI 知识点 K21）
-      - 前置知识点：K20
-      - 关联知识点：K22
-    - 透视变换与坐标标定（K22，难度 2）（AI 知识点 K22）
-      - 通过四点透视变换把图像像素坐标映射到平面坐标，完成像（AI 知识点 K22）
-      - 关键技术：四点透视变换、单应性矩阵、距离标定（AI 知识点 K22）
-      - 前置知识点：K19
-      - 关联知识点：K21
-    - 人体姿态估计（K23，难度 3）
-      - 从图像或视频中定位人体关键点并连成骨架，用于动作识别（AI 知识点 K23）
-      - 关键技术：关键点检测、骨架连接、时序平滑（AI 知识点 K23）
-      - 前置知识点：K20
-      - 关联知识点：K26
-    - 模型部署与推理加速（K24，难度 3）
-      - 通过模型量化、批处理、线程与内存限额把模型放进有限算（AI 知识点 K24）
-      - 关键技术：量化与批处理、Docker 封装、资源限额
-      - 前置知识点：K20
-      - 关联知识点：K28
-  - 智能嵌入式与物联网应用
-    - 涉及技术：C/C++、嵌入式Linux、物联网通信、
-    - 嵌入式 Linux 与 C/C++（K25，难度 3
-      - 在资源受限设备上做交叉编译、外设驱动与进程管理，强调（AI 知识点 K25）
-      - 关键技术：交叉编译、外设驱动、资源受限编程（AI 知识点 K25）
-      - 关联知识点：K28
-    - 传感器采集与数字信号处理（K26，难度 2）
-      - 按采样率读取传感器时序数据，做去噪、滤波、滑动平均与（AI 知识点 K26）
-      - 关键技术：采样与去噪、滑动平均 / Savitzky
-      - 前置知识点：K19
-      - 关联知识点：K23、K30
-    - MQTT 与物联网通信（K27，难度 2）
-      - 以发布/订阅模型在设备与服务端之间传递状态与指令，支（AI 知识点 K27）
-      - 关键技术：发布/订阅、QoS 等级、断线重连（AI 知识点 K27）
-      - 前置知识点：K25
-      - 关联知识点：K30
-    - 边缘 AI 推理（K28，难度 3）
-      - 把轻量模型放在设备侧推理，仅上传结论与告警，降低带宽（AI 知识点 K28）
-      - 关键技术：端侧推理、模型裁剪、本地降级（AI 知识点 K28）
-      - 前置知识点：K24、K25
-      - 关联知识点：K27
-    - 音视频流处理（K29，难度 2）
-      - 完成视频解码、抽帧、编码与推流，按关键帧或固定间隔取（AI 知识点 K29）
-      - 关键技术：解码与抽帧、时间戳同步、格式兼容（AI 知识点 K29）
-      - 前置知识点：K19
-      - 关联知识点：K30
-    - 实时监测与告警闭环（K30，难度 2）
-      - 把采集、判定、告警与处置记录串成闭环，规则判定与证据（AI 知识点 K30）
-      - 关键技术：规则引擎、证据留痕、告警分级（AI 知识点 K30）
-      - 前置知识点：K27、K29
-      - 关联知识点：K15
-  - 多模态智能与生成式应用
-    - 参考场景：视觉与语音交互助手、AI图像生成与编辑、视
-    - Transformer 与注意力机制（K31，难度 
-      - 自注意力按相关性加权聚合序列信息，是当代语言与多模态（AI 知识点 K31）
-      - 关键技术：自注意力、位置编码、上下文窗口（AI 知识点 K31）
-      - 关联知识点：K34、K06
-    - 语音识别与合成（K32，难度 3）
-      - 语音输入需支持转写校对与不支持时的键盘回退，并对语音（AI 知识点 K32）
-      - 关键技术：ASR 转写、TTS 合成、能力回退
-      - 关联知识点：K35、K36
-    - 扩散模型与图像生成（K33，难度 3）
-      - 通过逐步去噪从噪声生成图像，支持文生图与图生图（AI 知识点 K33）
-      - 关键技术：去噪扩散、采样调度、种子复现（AI 知识点 K33）
-      - 前置知识点：K31
-      - 关联知识点：K34
-    - 图文对齐与 CLIP（K34，难度 3）
-      - 把图像与文本映射到同一语义空间，支持以文搜图与跨模态（AI 知识点 K34）
-      - 关键技术：对比学习、共享嵌入空间、跨模态检索（AI 知识点 K34）
-      - 前置知识点：K09、K31
-      - 关联知识点：K09
-    - 多模态文档解析与 OCR（K35，难度 2）
-      - 对扫描件与图片做文字识别、版面分析与题目切分，再并入（AI 知识点 K35）
-      - 关键技术：OCR 识别、版面分析、逐条确认（AI 知识点 K35）
-      - 前置知识点：K07、K19
       - 关联知识点：K07
-    - 实时流式交互（SSE / WebSocket）（K3
-      - 以服务端推送或全双工通道把中间结果逐帧送达界面，需处（AI 知识点 K36）
-      - 关键技术：SSE 流式帧、WebSocket、断流回
-      - 前置知识点：K17
-      - 关联知识点：K30
-  - AI+行业与创意应用
-    - 参考场景：个性化学习辅助、智能求职与模拟面试、AI游
-    - 个性化学习与掌握度追踪（K37，难度 2）
-      - 把知识点拆成可练习单元，记录作答与掌握状态，生成同类（AI 知识点 K37）
-      - 关键技术：知识点画像、同类题生成、掌握度统计（AI 知识点 K37）
-      - 前置知识点：K14
-      - 关联知识点：K39、K42
-    - 智能问答与资料咨询（K38，难度 2）
-      - 面向专业知识或多源资料提供问答与摘要，回答需附出处并（AI 知识点 K38）
-      - 关键技术：检索增强问答、出处引用、离线兜底（AI 知识点 K38）
+    - 结构化输出与函数调用（K03，难度 2）
+      - 通过 JSON Schema、工具定义等方式约束模型
+      - 关键技术：JSON Schema、函数调用、容错解析（AI 知识点 K03）
+      - 前置知识点：K01
+      - 关联知识点：K07
+  - 检索增强与知识管理
+    - 涉及技术：文档解析、文本切分、向量检索、重排序、引用
+    - 文档解析与文本切分（K04，难度 2）
+      - 把 PDF、Word、网页等非结构化文件解析成带层级（AI 知识点 K04）
+      - 关键技术：版式解析、标题层级识别、语义切块、重叠窗口（AI 知识点 K04）
+      - 关联知识点：K05
+    - 向量检索与重排序（K05，难度 3）（AI 知识点 K05）
+      - 把文本块编码为向量并建立索引做近似最近邻召回，再用交（AI 知识点 K05）
+      - 关键技术：文本嵌入、向量索引、混合检索、重排序（AI 知识点 K05）
+      - 前置知识点：K04
+      - 关联知识点：K06
+    - 引用溯源与可核验生成（K06，难度 3）
+      - 实现上要求引用必须逐字匹配原文片段或来自真实检索结果（AI 知识点 K06）
+      - 关键技术：原文片段核验、出处标注、链接去重、相关度打（AI 知识点 K06）
+      - 前置知识点：K05
+      - 关联知识点：K04
+  - 智能体与工具调用
+    - 涉及技术：工具调用、任务规划、上下文协议、记忆、多智
+    - 工具调用与智能体循环（K07，难度 2）
+      - 模型在「思考—调用工具—观察结果」的循环里逐步完成任（AI 知识点 K07）
+      - 关键技术：工具定义、参数校验、观察回填、步数预算（AI 知识点 K07）
+      - 前置知识点：K03
+      - 关联知识点：K08、K09
+    - MCP 模型上下文协议（K08，难度 2）
+      - 用统一协议把数据源与工具以服务器形式暴露给模型客户端（AI 知识点 K08）
+      - 关键技术：Resources、Tools、Promp
+      - 前置知识点：K07
+      - 关联知识点：K09
+    - 多智能体协作与工作流编排（K09，难度 3）（AI 知识点 K09）
+      - 把复杂任务拆给多个角色智能体或节点化工作流，靠消息传（AI 知识点 K09）
+      - 关键技术：角色分工、状态机编排、消息传递、终止条件（AI 知识点 K09）
+      - 前置知识点：K07
+      - 关联知识点：K08
+  - 软件工程与系统质量
+    - 涉及技术：需求建模、自动化测试、性能优化、可观测性、
+    - 需求分析与用例建模（K10，难度 1）
+      - 从干系人目标出发识别角色与用例，用用例图、用户故事与（AI 知识点 K10）
+      - 关键技术：用例图、用户故事、验收标准、领域术语表（AI 知识点 K10）
+      - 关联知识点：K11
+    - 测试策略与自动化测试（K11，难度 2）（AI 知识点 K11）
+      - 用真实断言覆盖核心路径，把回归验证交给持续集成，而不
+      - 关键技术：测试金字塔、单元测试、端到端测试、持续集成（AI 知识点 K11）
       - 前置知识点：K10
       - 关联知识点：K12
-    - ELO 评分与能力画像雷达（K39，难度 2）（AI 知识点 K39）
-      - 用 ELO 动态匹配难度、用多维雷达呈现能力分布，并（AI 知识点 K39）
-      - 关键技术：ELO 分级、多维雷达、评分口径可解释（AI 知识点 K39）
-      - 前置知识点：K42
-      - 关联知识点：K05、K37
-    - 推荐系统与个性化排序（K40，难度 2）
-      - 基于内容相似度、热度与用户偏好对候选项排序，冷启动阶（AI 知识点 K40）
-      - 关键技术：内容相似度、冷启动规则、分档推荐（AI 知识点 K40）
-      - 前置知识点：K08
-      - 关联知识点：K37
-    - AI 角色、辩论与剧情生成（K41，难度 3）
-      - 为角色设定立场与流派，按赛制或剧本推进回合，生成发言（AI 知识点 K41）
-      - 关键技术：角色流派、回合赛制、引用护栏（AI 知识点 K41）
-      - 前置知识点：K05、K12
-      - 关联知识点：K05
-    - 评测集与量化有效性验证（K42，难度 2）
-      - 构建人工标注小样本与盲评表，用准确率、一致率、覆盖率（AI 知识点 K42）
-      - 关键技术：人工标注评测集、一致率与漂移、报告导出（AI 知识点 K42）
-      - 前置知识点：K14
-      - 关联知识点：K18、K39
-  - 课程参考项目
-    - 可借鉴：BYOK 自带模型密钥与加密存储
-    - 可借鉴：SSE 流式输出
-    - 可借鉴：五维雷达与深度复盘报告
-    - 可借鉴：评测集量化评分有效性
-    - 可借鉴：ELO 难度匹配
-    - 可借鉴：错题转同类题三段生成
-    - 可借鉴：掌握度追踪与统计
-    - 可借鉴：图片识题与草稿
-    - 可借鉴：LLM_MOCK 离线兜底
-    - 可借鉴：评分口径可解释（分数/权重/命中依据/原话证（AI 知识点 K39）
-    - 可借鉴：AI 引用护栏与假引用拦截
-    - 可借鉴：盲评表与人工标注回收脚本
-    - 可借鉴：六维能力雷达
-    - 可借鉴：单场 token 预算与模板兜底
-    - 可借鉴：法条/资料检索增强问答（RAG）
-    - 可借鉴：回答附出处引用与来源溯源
-    - 可借鉴：多轮会话与配置分档
-    - 可借鉴：Docker Compose 部署
-    - 可借鉴：每个节点带 source_refs 引用角标
-    - 可借鉴：节点引用覆盖率量化（69.6%–86%）
-    - 可借鉴：三段式生成（骨架→结构→说明）
-    - 可借鉴：思维导图/流程图/鱼骨图三种图型
-    - 可借鉴：撤销栈 50 步与画布内建树
-    - 可借鉴：个性化拆解方式与偏好记忆
+    - 性能优化与可观测性（K12，难度 3）
+      - 先测量再优化：用日志、指标、链路追踪定位瓶颈，再针对（AI 知识点 K12）
+      - 关键技术：指标与日志、链路追踪、缓存、压测与基准（AI 知识点 K12）
+      - 前置知识点：K11
+      - 关联知识点：K11
 
 ## 关联 AI 知识点
 
-- 利用思维链与 ReAct 范式让模型显式给出推理步骤 → K01 大语言模型推理与提示工程（匹配度 0.5588）
-- 模型按结构化参数声明选择并调用外部工具，把自然语言意 → K02 Function Calling 与工具调用（匹配度 0.6397）
-- 把多步骤任务建模为有向无环图，节点为工具或模型调用， → K04 工作流编排与 DAG 调度（匹配度 0.5299）
-- 关键技术：DAG 拓扑排序、状态机持久化、参数化运行 → K04 工作流编排与 DAG 调度（匹配度 0.517）
-- 为不同智能体设定角色、流派与发言顺序，通过消息总线与 → K05 多智能体协作与角色分工（匹配度 0.6411）
-- 关键技术：角色画像、回合制消息总线、预算与限流 → K05 多智能体协作与角色分工（匹配度 0.5996）
-- 区分短期会话上下文与长期记忆，通过摘要、检索与淘汰策 → K06 智能体记忆与上下文管理（匹配度 0.6796）
-- 关键技术：会话摘要、记忆检索、上下文窗口控制 → K06 智能体记忆与上下文管理（匹配度 0.6582）
-- 文本切分与 TF-IDF / BM25 检索（K08 → K08 文本切分与 TF-IDF / BM25 检索（匹配度 0.5088）
-- 按章节或固定窗口切分文本，用词频-逆文档频率或 BM → K08 文本切分与 TF-IDF / BM25 检索（匹配度 0.5855）
-- 把文本映射为向量并用近似最近邻检索语义相近片段，弥补 → K09 向量嵌入与语义检索（匹配度 0.7407）
-- 关键技术：嵌入模型、向量库、近似最近邻 → K09 向量嵌入与语义检索（匹配度 0.6175）
-- 先检索资料再把命中片段连同问题交给模型，使回答有据可 → K10 RAG 检索增强生成（匹配度 0.5962）
-- 关键技术：检索—重排—生成链路、引用标注、无模型降级 → K10 RAG 检索增强生成（匹配度 0.5712）
-- 从非结构化文本中抽取实体、关系与层级，构建无环节点树 → K11 信息抽取与知识图谱（匹配度 0.6143）
-- 关键技术：关键短语抽取、相似度去重、无环树构建 → K11 信息抽取与知识图谱（匹配度 0.5811）
-- 在不执行代码的前提下解析抽象语法树，检查语法、依赖导 → K13 代码静态分析与 AST（匹配度 0.6989）
-- 关键技术：ast.parse、依赖导入探测、语法与结 → K13 代码静态分析与 AST（匹配度 0.5154）
-- 由需求、错题或知识点模板批量生成测试用例与同类练习， → K14 自动化测试用例生成（匹配度 0.6369）
-- 关键技术：用例模板、参数化测试、回归验证 → K14 自动化测试用例生成（匹配度 0.6241）
-- 结构化记录任务轨迹、工具调用与异常分类，按失败类型做 → K15 日志分析与异常诊断（匹配度 0.6001）
-- 关键技术：结构化日志、失败分类、重试与止损 → K15 日志分析与异常诊断（匹配度 0.5939）
-- 代码仓库体检与依赖探测（K16，难度 3） → K16 代码仓库体检与依赖探测（匹配度 0.517）
-- 识别项目语言、目录形态、依赖清单与测试入口，自动执行 → K16 代码仓库体检与依赖探测（匹配度 0.5853）
-- 关键技术：目录与依赖探测、冒烟检查、重型依赖熔断 → K16 代码仓库体检与依赖探测（匹配度 0.633）
-- 接口契约与 OpenAPI 快照（K17，难度 2） → K17 接口契约与 OpenAPI 快照（匹配度 0.5291）
-- 以机器可读契约约束前后端字段，导出接口快照并做版本差 → K17 接口契约与 OpenAPI 快照（匹配度 0.7113）
-- 把 lint、测试、构建、文档断言与接口快照检查串进 → K18 CI/CD 与文档断言一致性（匹配度 0.5737）
-- 关键技术：流水线门禁、文档—代码对表、构建产物校验 → K18 CI/CD 与文档断言一致性（匹配度 0.5149）
-- 是视频抽帧、图像去噪、透视标定与可视化渲染的公共基础 → K19 数字图像处理基础（匹配度 0.5962）
-- 关键技术：OpenCV、图像变换、阈值与形态学 → K19 数字图像处理基础（匹配度 0.5678）
-- 以单阶段检测网络输出目标框与置信度，轻量模型可在 C → K20 目标检测（YOLO 系列）（匹配度 0.6027）
-- 关键技术：检测框与置信度、场景微调、mAP / 召回 → K20 目标检测（YOLO 系列）（匹配度 0.6015）
-- 以卡尔曼运动预测加匈牙利匹配关联跨帧检测框，处理遮挡 → K21 多目标跟踪与 ID 保持（匹配度 0.699）
-- 关键技术：卡尔曼预测、匈牙利匹配、ID Switch → K21 多目标跟踪与 ID 保持（匹配度 0.6017）
-- 透视变换与坐标标定（K22，难度 2） → K22 透视变换与坐标标定（匹配度 0.5966）
-- 通过四点透视变换把图像像素坐标映射到平面坐标，完成像 → K22 透视变换与坐标标定（匹配度 0.7249）
-- 关键技术：四点透视变换、单应性矩阵、距离标定 → K22 透视变换与坐标标定（匹配度 0.6125）
-- 从图像或视频中定位人体关键点并连成骨架，用于动作识别 → K23 人体姿态估计（匹配度 0.6843）
-- 关键技术：关键点检测、骨架连接、时序平滑 → K23 人体姿态估计（匹配度 0.5483）
-- 通过模型量化、批处理、线程与内存限额把模型放进有限算 → K24 模型部署与推理加速（匹配度 0.6765）
-- 在资源受限设备上做交叉编译、外设驱动与进程管理，强调 → K25 嵌入式 Linux 与 C/C++（匹配度 0.7864）
-- 关键技术：交叉编译、外设驱动、资源受限编程 → K25 嵌入式 Linux 与 C/C++（匹配度 0.6852）
-- 按采样率读取传感器时序数据，做去噪、滤波、滑动平均与 → K26 传感器采集与数字信号处理（匹配度 0.6985）
-- 以发布/订阅模型在设备与服务端之间传递状态与指令，支 → K27 MQTT 与物联网通信（匹配度 0.6372）
-- 关键技术：发布/订阅、QoS 等级、断线重连 → K27 MQTT 与物联网通信（匹配度 0.5789）
-- 把轻量模型放在设备侧推理，仅上传结论与告警，降低带宽 → K28 边缘 AI 推理（匹配度 0.652）
-- 关键技术：端侧推理、模型裁剪、本地降级 → K28 边缘 AI 推理（匹配度 0.5622）
-- 完成视频解码、抽帧、编码与推流，按关键帧或固定间隔取 → K29 音视频流处理（匹配度 0.6305）
-- 关键技术：解码与抽帧、时间戳同步、格式兼容 → K29 音视频流处理（匹配度 0.6543）
-- 把采集、判定、告警与处置记录串成闭环，规则判定与证据 → K30 实时监测与告警闭环（匹配度 0.7065）
-- 关键技术：规则引擎、证据留痕、告警分级 → K30 实时监测与告警闭环（匹配度 0.5764）
-- 自注意力按相关性加权聚合序列信息，是当代语言与多模态 → K31 Transformer 与注意力机制（匹配度 0.6396）
-- 关键技术：自注意力、位置编码、上下文窗口 → K31 Transformer 与注意力机制（匹配度 0.5907）
-- 语音输入需支持转写校对与不支持时的键盘回退，并对语音 → K32 语音识别与合成（匹配度 0.7087）
-- 通过逐步去噪从噪声生成图像，支持文生图与图生图 → K33 扩散模型与图像生成（匹配度 0.6692）
-- 关键技术：去噪扩散、采样调度、种子复现 → K33 扩散模型与图像生成（匹配度 0.5032）
-- 把图像与文本映射到同一语义空间，支持以文搜图与跨模态 → K34 图文对齐与 CLIP（匹配度 0.6794）
-- 关键技术：对比学习、共享嵌入空间、跨模态检索 → K34 图文对齐与 CLIP（匹配度 0.5492）
-- 对扫描件与图片做文字识别、版面分析与题目切分，再并入 → K35 多模态文档解析与 OCR（匹配度 0.672）
-- 关键技术：OCR 识别、版面分析、逐条确认 → K35 多模态文档解析与 OCR（匹配度 0.5864）
-- 以服务端推送或全双工通道把中间结果逐帧送达界面，需处 → K36 实时流式交互（SSE / WebSocket）（匹配度 0.588）
-- 把知识点拆成可练习单元，记录作答与掌握状态，生成同类 → K37 个性化学习与掌握度追踪（匹配度 0.672）
-- 关键技术：知识点画像、同类题生成、掌握度统计 → K37 个性化学习与掌握度追踪（匹配度 0.5649）
-- 面向专业知识或多源资料提供问答与摘要，回答需附出处并 → K38 智能问答与资料咨询（匹配度 0.6867）
-- 关键技术：检索增强问答、出处引用、离线兜底 → K38 智能问答与资料咨询（匹配度 0.524）
-- ELO 评分与能力画像雷达（K39，难度 2） → K39 ELO 评分与能力画像雷达（匹配度 0.5608）
-- 用 ELO 动态匹配难度、用多维雷达呈现能力分布，并 → K39 ELO 评分与能力画像雷达（匹配度 0.6255）
-- 关键技术：ELO 分级、多维雷达、评分口径可解释 → K39 ELO 评分与能力画像雷达（匹配度 0.6838）
-- 基于内容相似度、热度与用户偏好对候选项排序，冷启动阶 → K40 推荐系统与个性化排序（匹配度 0.7033）
-- 关键技术：内容相似度、冷启动规则、分档推荐 → K40 推荐系统与个性化排序（匹配度 0.6435）
-- 为角色设定立场与流派，按赛制或剧本推进回合，生成发言 → K41 AI 角色、辩论与剧情生成（匹配度 0.6874）
-- 关键技术：角色流派、回合赛制、引用护栏 → K41 AI 角色、辩论与剧情生成（匹配度 0.5973）
-- 构建人工标注小样本与盲评表，用准确率、一致率、覆盖率 → K42 评测集与量化有效性验证（匹配度 0.6054）
-- 关键技术：人工标注评测集、一致率与漂移、报告导出 → K42 评测集与量化有效性验证（匹配度 0.616）
-- 可借鉴：评分口径可解释（分数/权重/命中依据/原话证 → K39 ELO 评分与能力画像雷达（匹配度 0.5874）
+- 用清晰的任务说明、角色设定、示例与输出格式约束，把上 → K01 提示工程与上下文组织（匹配度 0.5614）
+- 关键技术：系统提示、少样本示例、上下文裁剪、输出格式 → K01 提示工程与上下文组织（匹配度 0.5811）
+- 让模型显式给出中间推理步骤，可显著提升多步推理与规划 → K02 思维链与推理提示（匹配度 0.7079）
+- 关键技术：JSON Schema、函数调用、容错解析 → K03 结构化输出与函数调用（匹配度 0.5027）
+- 把 PDF、Word、网页等非结构化文件解析成带层级 → K04 文档解析与文本切分（匹配度 0.5025）
+- 关键技术：版式解析、标题层级识别、语义切块、重叠窗口 → K04 文档解析与文本切分（匹配度 0.5898）
+- 向量检索与重排序（K05，难度 3） → K05 向量检索与重排序（匹配度 0.5741）
+- 把文本块编码为向量并建立索引做近似最近邻召回，再用交 → K05 向量检索与重排序（匹配度 0.5862）
+- 关键技术：文本嵌入、向量索引、混合检索、重排序 → K05 向量检索与重排序（匹配度 0.6966）
+- 实现上要求引用必须逐字匹配原文片段或来自真实检索结果 → K06 引用溯源与可核验生成（匹配度 0.5638）
+- 关键技术：原文片段核验、出处标注、链接去重、相关度打 → K06 引用溯源与可核验生成（匹配度 0.5504）
+- 模型在「思考—调用工具—观察结果」的循环里逐步完成任 → K07 工具调用与智能体循环（匹配度 0.5931）
+- 关键技术：工具定义、参数校验、观察回填、步数预算 → K07 工具调用与智能体循环（匹配度 0.6118）
+- 用统一协议把数据源与工具以服务器形式暴露给模型客户端 → K08 MCP 模型上下文协议（匹配度 0.6949）
+- 多智能体协作与工作流编排（K09，难度 3） → K09 多智能体协作与工作流编排（匹配度 0.5205）
+- 把复杂任务拆给多个角色智能体或节点化工作流，靠消息传 → K09 多智能体协作与工作流编排（匹配度 0.6155）
+- 关键技术：角色分工、状态机编排、消息传递、终止条件 → K09 多智能体协作与工作流编排（匹配度 0.5822）
+- 从干系人目标出发识别角色与用例，用用例图、用户故事与 → K10 需求分析与用例建模（匹配度 0.6956）
+- 关键技术：用例图、用户故事、验收标准、领域术语表 → K10 需求分析与用例建模（匹配度 0.6457）
+- 测试策略与自动化测试（K11，难度 2） → K11 测试策略与自动化测试（匹配度 0.5487）
+- 关键技术：测试金字塔、单元测试、端到端测试、持续集成 → K11 测试策略与自动化测试（匹配度 0.8152）
+- 先测量再优化：用日志、指标、链路追踪定位瓶颈，再针对 → K12 性能优化与可观测性（匹配度 0.667）
+- 关键技术：指标与日志、链路追踪、缓存、压测与基准 → K12 性能优化与可观测性（匹配度 0.5938）
 
 ## 参考链接
 
-- [Airflow DAG 概念](https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html)
-- [SORT: Simple Online and Realtime Tracking](https://arxiv.org/abs/1602.00763)
-- [Attention Is All You Need](https://arxiv.org/abs/1706.03762)
-- [BERT 论文](https://arxiv.org/abs/1810.04805)
-- [OpenPose 论文](https://arxiv.org/abs/1812.08008)
-- [Sentence-BERT](https://arxiv.org/abs/1908.10084)
-- [RAG 原始论文（Lewis et al.）](https://arxiv.org/abs/2005.11401)
-- [Denoising Diffusion Probabilistic Models](https://arxiv.org/abs/2006.11239)
-- [CLIP 论文](https://arxiv.org/abs/2103.00020)
-- [ByteTrack 论文](https://arxiv.org/abs/2110.06868)
-- [Latent Diffusion Models](https://arxiv.org/abs/2112.10752)
-- [Chain-of-Thought Prompting](https://arxiv.org/abs/2201.11903)
+- [entence Embeddings using Siamese BERT-Networks](https://arxiv.org/abs/1908.10084)
+- [d Generation for Knowledge-Intensive NLP Tasks](https://arxiv.org/abs/2005.11401)
+- [ing Elicits Reasoning in Large Language Models](https://arxiv.org/abs/2201.11903)
 - [gizing Reasoning and Acting in Language Models](https://arxiv.org/abs/2210.03629)
-- [MemGPT / 分层记忆思路](https://arxiv.org/abs/2310.08560)
-- [Server-sent events（MDN）](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events)
-- [WebSocket API（MDN）](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API)
-- [Docker 官方文档](https://docs.docker.com)
-- [Docker 官方文档](https://docs.docker.com/)
-- [GitHub Actions 文档](https://docs.github.com/en/actions)
-- [OpenCV 官方文档](https://docs.opencv.org)
-- [OpenCV 官方文档](https://docs.opencv.org/)
-- [OpenCV 几何变换教程](https://docs.opencv.org/4.x/da/d6e/tutorial_py_geometric_transformations.html)
-- [Python ast 模块文档](https://docs.python.org/3/library/ast.html)
-- [Python logging 文档](https://docs.python.org/3/library/logging.html)
-- [TOML 解析 tomllib](https://docs.python.org/3/library/tomllib.html)
-- [unittest 官方文档](https://docs.python.org/3/library/unittest.html)
-- [SciPy 信号处理](https://docs.scipy.org/doc/scipy/reference/signal.html)
-- [Ultralytics YOLO 文档](https://docs.ultralytics.com)
-- [Ultralytics YOLO 文档](https://docs.ultralytics.com/)
-- [Apache ECharts 雷达图](https://echarts.apache.org)
-- [Apache ECharts 雷达图](https://echarts.apache.org/)
-- [Elo rating system](https://en.wikipedia.org/wiki/Elo_rating_system)
-- [Okapi BM25](https://en.wikipedia.org/wiki/Okapi_BM25)
-- [FastAPI 官方文档](https://fastapi.tiangolo.com)
-- [FastAPI 官方文档](https://fastapi.tiangolo.com/)
-- [FFmpeg 官方文档](https://ffmpeg.org/documentation.html)
-- [Git 官方文档](https://git-scm.com/doc)
-- [Labor-Law：法条检索增强问答](https://github.com/0623som7/Labor-Law-AI-Advisory-System)
-- [Labor-Law-AI-Advisory-System](https://github.com/0623som7/Labor-Law-AI-Advisory-System（FastAPI)
-- [DebateForge：按意图注册工具与 BYOK](https://github.com/bingqilin456/DebateForge)
-- [DebateForge](https://github.com/bingqilin456/DebateForge（Go)
-- [genai-mindmap：个性化偏好记忆](https://github.com/c3502419401-chen/genai-mindmap)
-- [genai-mindmap](https://github.com/c3502419401-chen/genai-mindmap（FastAPI)
-- [FAISS 向量检索库](https://github.com/facebookresearch/faiss)
-- [MCP 规范仓库](https://github.com/modelcontextprotocol/specification)
-- [OpenAI Whisper](https://github.com/openai/whisper)
-- [Bababoi：一道错题变三道同类题](https://github.com/plmt3742/Bababoi-Learning-Machine)
-- [Bababoi-Learning-Machine](https://github.com/plmt3742/Bababoi-Learning-Machine（FastAPI)
-- [Lyceum：8 席 AI 辩手与 18 步赛制](https://github.com/skwdng/Lyceum)
-- [Lyceum](https://github.com/skwdng/Lyceum（Java)
-- [Tesseract OCR](https://github.com/tesseract-ocr/tesseract)
-- [YOLO 仓库](https://github.com/ultralytics/ultralytics)
-- [LangGraph 工作流编排文档](https://langchain-ai.github.io/langgraph)
-- [LangGraph 工作流编排文档](https://langchain-ai.github.io/langgraph/)
+- [guage Models Can Teach Themselves to Use Tools](https://arxiv.org/abs/2302.04761)
+- [anguage Models to Generate Text with Citations](https://arxiv.org/abs/2305.14627)
+- [ LLM Applications via Multi-Agent Conversation](https://arxiv.org/abs/2308.08155)
+- [Generation for Large Language Models: A Survey](https://arxiv.org/abs/2312.10997)
+- [Anthropic Prompt Engineering Overview](https://docs.anthropic.com/en/docs/build-with-claude/prompt-engineering/overview)
+- [pytest 官方文档](https://docs.pytest.org)
+- [Unstructured 文档解析文档](https://docs.unstructured.io)
+- [MCP 规范仓库](https://github.com/modelcontextprotocol/modelcontextprotocol)
+- [JSON Schema 规范](https://json-schema.org)
+- [LangGraph 文档](https://langchain-ai.github.io/langgraph)
+- [The Practical Test Pyramid - Martin Fowler](https://martinfowler.com/articles/practical-test-pyramid.html)
+- [UML Diagrams - Martin Fowler](https://martinfowler.com/bliki/UmlDiagram.html)
+- [Use cases - Martin Fowler](https://martinfowler.com/bliki/UseCase.html)
 - [Model Context Protocol 官方文档](https://modelcontextprotocol.io)
-- [MQTT 官方站点](https://mqtt.org)
-- [MQTT 官方站点](https://mqtt.org/)
-- [NetworkX 图算法文档](https://networkx.org/documentation/stable)
-- [NetworkX 图算法文档](https://networkx.org/documentation/stable/)
-- [NumPy 官方文档](https://numpy.org/doc/stable)
-- [NumPy 官方文档](https://numpy.org/doc/stable/)
-- [ONNX Runtime 文档](https://onnxruntime.ai/docs)
-- [ONNX Runtime 文档](https://onnxruntime.ai/docs/)
-- [OpenAI Function Calling 指南](https://platform.openai.com/docs/guides/function-calling)
-- [PyMuPDF 文档](https://pymupdf.readthedocs.io)
-- [python-docx 文档](https://python-docx.readthedocs.io)
-- [PyTorch 官方文档](https://pytorch.org/docs/stable/index.html)
-- [scikit-learn 文本特征提取](https://scikit-learn.org/stable/modules/feature_extraction.html)
-- [scikit-learn 余弦相似度](https://scikit-learn.org/stable/modules/metrics.html)
-- [OpenAPI 规范](https://spec.openapis.org/oas/latest.html)
-- [Raspberry Pi 官方文档](https://www.raspberrypi.com/documentation)
-- [Raspberry Pi 官方文档](https://www.raspberrypi.com/documentation/)
-- [TensorFlow Lite 指南](https://www.tensorflow.org/lite/guide)
-- [RDF 1.1 概念与抽象语法](https://www.w3.org/TR/rdf11-concepts)
-- [RDF 1.1 概念与抽象语法](https://www.w3.org/TR/rdf11-concepts/)
+- [OpenTelemetry 文档](https://opentelemetry.io/docs)
+- [Function calling - OpenAI API](https://platform.openai.com/docs/guides/function-calling)
+- [Prompt engineering - OpenAI API](https://platform.openai.com/docs/guides/prompt-engineering)
+- [OpenAI Tools Guide](https://platform.openai.com/docs/guides/tools)
+- [LangChain Text Splitters](https://python.langchain.com/docs/concepts/text_splitters)
+- [Google SRE Book](https://sre.google/sre-book/table-of-contents)

@@ -1,8 +1,8 @@
 import type {
-  AIGenerateBody, AnswerData, ChatApplyResult, ChatReply, ChatSession, CheckResult,
+  AIGenerateBody, AnswerData, ChatApplyResult, ChatReply, ChatSession,
   CollectResult, ConversationResult, Direction, ExternalHit, GenerateStartEvent, KnowledgeItem, KnowledgeWrite,
-  LiveResult, MasteryData, MindNode, MindPatch, ModelStatus, PracticeBank, Project,
-  RefWrite, ReferenceItem, RefreshResult, ReportData, StageEvent, TaskData, TaskSummary,
+  LiveResult, MindNode, MindPatch, ModelStatus,
+  RefWrite, ReferenceItem, RefreshResult, StageEvent, TaskData, TaskSummary,
 } from './types'
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -67,7 +67,7 @@ export function linkKnowledge(id: string, nodeId: string, kid: string) {
   )
 }
 
-export function exportUrl(id: string, fmt: 'svg' | 'markdown' | 'json' | 'references/markdown' | 'report/markdown' | 'radar'): string {
+export function exportUrl(id: string, fmt: 'svg' | 'markdown' | 'json' | 'references/markdown'): string {
   return `/api/tasks/${id}/${fmt}`
 }
 
@@ -87,11 +87,8 @@ export function knowledgeGet(kid: string): Promise<KnowledgeItem> {
 export function knowledgeAnswer(question: string, topK = 3): Promise<AnswerData> {
   return post<AnswerData>('/api/knowledge/answer', { question, top_k: topK })
 }
-export function allReferences(): Promise<{ total_links: number; total_projects: number; links: ReferenceItem[]; projects: Project[]; directions: Direction[] }> {
+export function allReferences(): Promise<{ total_links: number; links: ReferenceItem[]; directions: Direction[] }> {
   return request('/api/references')
-}
-export function referenceProjects(): Promise<Project[]> {
-  return request('/api/projects')
 }
 /** 网页搜索：国内信源优先；scope=cn 仅国内源，scope=all 才带上学术源。 */
 export function liveReferences(query: string, limit = 40, scope: 'web' | 'cn' | 'all' = 'web'): Promise<LiveResult> {
@@ -165,7 +162,7 @@ export function chatSessionDelete(sid: string): Promise<{ deleted: string }> {
   return del<{ deleted: string }>(`/api/chat/sessions/${sid}`)
 }
 
-// ---- 资料输入（对齐 genai-mindmap 的多模态输入与 importing 层）----
+// ---- 资料输入（上传 / 粘贴 / 导入外部导图）----
 export interface UploadResult { path: string; filename: string; size: number; format: string }
 export interface ImportExtra {
   source_format: string; format_label: string; warnings: string[]; dirty: boolean
@@ -193,23 +190,7 @@ export function submitText(text: string, filename = '粘贴资料.md'): Promise<
   return post<UploadResult>('/api/text', { text, filename })
 }
 
-// ---- 练习与掌握度 ----
-export function practiceGenerate(kid: string): Promise<PracticeBank> {
-  return post<PracticeBank>('/api/practice/generate', { knowledge_id: kid })
-}
-export function practiceCheck(kid: string, qid: string, answer: unknown): Promise<CheckResult> {
-  return post<CheckResult>('/api/practice/check', { knowledge_id: kid, qid, answer })
-}
-export function masteryData(): Promise<MasteryData> {
-  return request('/api/practice/mastery')
-}
-
-// ---- 评测 ----
-export function taskReport(id: string): Promise<ReportData> {
-  return request(`/api/tasks/${id}/report`)
-}
-
-// ---- 模型服务与三段式 AI 生成（复用 genai-mindmap 的生成范式）----
+// ---- 模型服务与四段式 AI 生成 ----
 export function modelStatus(): Promise<ModelStatus> {
   return request<ModelStatus>('/api/model/status')
 }

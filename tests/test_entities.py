@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from backend.mindweaver import external, knowledge, practice
+from backend.mindweaver import external, knowledge
 from backend.mindweaver.textutil import clean_obj, decode_entities
 
 RAW = "WeChat - 连接10亿人的生活方式 | 聊天&#183;通话&#183;生活服务"
@@ -61,14 +61,12 @@ class TestKnowledgeAndPractice(unittest.TestCase):
         p = Path(self.tmp.name) / "kb.json"
         p.write_text(json.dumps({
             "directions": [{"id": "agent", "name": "智能体", "tech": "", "scene": ""}],
-            "reference_projects": [],
             "knowledge": [{
                 "id": "K01", "name": RAW, "summary": ENTITY_SUMMARY,
                 "direction": "agent", "difficulty": 2,
                 "key_tech": ["WeChat&amp;开放接口"], "prerequisites": [], "related": [],
                 "references": [{"title": RAW, "url": "https://a.cn/p?x=1&amp;y=2",
                                 "type": "doc", "snippet": ENTITY_SUMMARY}],
-                "projects": [],
             }],
         }, ensure_ascii=False), encoding="utf-8")
         self.kb = knowledge.KnowledgeBase(p)
@@ -94,16 +92,6 @@ class TestKnowledgeAndPractice(unittest.TestCase):
         blob = json.dumps(r, ensure_ascii=False)
         self.assertNotIn("&#183;", blob)
         self.assertNotIn("&ensp;", blob)
-
-    def test_practice_bank_is_clean(self):
-        bank = practice.PracticeEngine(self.kb).generate("K01")
-        blob = json.dumps(bank, ensure_ascii=False)
-        self.assertNotIn("&#183;", blob)
-        self.assertNotIn("&ensp;", blob)
-        self.assertNotIn("&amp;", blob)
-        result = practice.PracticeEngine(self.kb).check("K01", "K01-Q1", 0, bank)
-        self.assertNotIn("&ensp;", json.dumps(result, ensure_ascii=False))
-
 
 if __name__ == "__main__":
     unittest.main()

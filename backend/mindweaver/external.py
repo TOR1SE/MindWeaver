@@ -1,7 +1,7 @@
 """实时外部检索：参考链接由「网页搜索 + 模型按候选编号挂接」产出。
 
-复用 genai-mindmap ``knowledge/external.py`` 的取数范式与判据口径：
-  * **网页搜索源**（V6，参考项目同类逻辑）：DeepSeek Web Search 工具 API
+取数范式与判据口径：
+  * **网页搜索源**：DeepSeek Web Search 工具 API
     (``deepseek``)、360 搜索 (``so360``)、必应中国 (``cn_bing``) 与 Bing 国际版
     (``bing``) 直接给出真实网页结果；再加五个免密钥学术/代码源
     （arXiv / OpenAlex / Crossref / GitHub / StackExchange），
@@ -12,8 +12,8 @@
     ``DOMESTIC_BONUS``，返回里带国内条数与国内源清单；
   * ``DEFAULT_LIMIT = 8``：相关性门之后按词面重合度打分、去重、限额；
   * ``_relevant_hits`` 词面相关性门：中文词块头 3 字 / ≥3 字符英文整词 /
-    两类放行（query 无可比词面、跨语言无交集），对应参考项目的
-    ``EXTERNAL-RELEVANCE.md`` 与 ``EXTERNAL-SELECTION.md``；
+    两类放行（query 无可比词面、跨语言无交集）——
+    宁可少挂，也不硬凑；
   * 每条命中带 ``rank`` 与 ``kind``（web / academic）、网页结果额外带
     ``search_engine`` / ``site_name``，模型只能按 rank 引用，**不允许自己写 URL** ——
     这是「AI 实时生成参考链接」又不编造可核验数据的机制保证。
@@ -134,7 +134,7 @@ def _q(query: str) -> str:
     return urllib.parse.quote_plus(query[:120])
 
 
-# ---------------- 网页搜索源（参考项目同款：网页结果作为节点挂载证据） ----------------
+# ---------------- 网页搜索源（网页结果作为节点挂载证据） ----------------
 
 DEEPSEEK_SEARCH_PATH = "/v1/tools/search"
 
@@ -142,7 +142,7 @@ DEEPSEEK_SEARCH_PATH = "/v1/tools/search"
 def _deepseek(query: str, per_source: int, timeout: float = DEFAULT_TIMEOUT) -> list[dict]:
     """DeepSeek Web Search 工具 API：真实网页搜索，返回可直接打开的网页 URL。
 
-    与 genai-mindmap ``external.py`` 里默认关的 ``deepseek`` web 源同一端点；
+    DeepSeek 官方 Web Search 端点；
     这里用页面「模型服务」已配置的 Key 打开它，没配就由 ``_source_available`` 跳过。
     """
     cfg = llm.resolve()
@@ -388,7 +388,7 @@ _FETCHERS: dict[str, Callable[..., list[dict]]] = {
 }
 
 
-# ---------------- 词面相关性门与打分（复用参考项目口径） ----------------
+# ---------------- 词面相关性门与打分 ----------------
 
 def _phrase_terms(query: str) -> list[str]:
     """连续 CJK 段的头 3 字：'碳中和技术路径' → '碳中和'，允许限定语换说法。"""
@@ -404,7 +404,7 @@ def _cjk(text: str) -> bool:
 
 
 def relevant_hits(query: str, hits: list[dict]) -> list[dict]:
-    """参考项目 _relevant_hits：中文词块 / 英文整词 / 跨语言与无判据时放行。"""
+    """词面相关性门：中文词块 / 英文整词 / 跨语言与无判据时放行。"""
     phrases, words = _phrase_terms(query), _word_terms(query)
     if not phrases and not words:
         return list(hits)
@@ -470,7 +470,7 @@ def _dedup(hits: list[dict]) -> list[dict]:
 
 
 def _source_available(name: str, query: str) -> bool:
-    """按查询词/密钥裁掉这次不可能给出有效资料的源（参考项目 _source_available）。
+    """按查询词/密钥裁掉这次不可能给出有效资料的源。
 
     中文主题打 GitHub 仓库搜索只会拿到含英文词根的无关仓库，随后又会被跨语言
     放行放进候选池；没有 ≥3 字符英文术语时干脆不发这次请求，并在诊断里记 skipped。

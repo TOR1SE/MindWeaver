@@ -1,6 +1,6 @@
 """模型适配层：OpenAI Chat Completions 兼容接口的唯一出口。
 
-复用 genai-mindmap 的配置口径与调用契约（见其 backend/app/generation/service.py）：
+配置口径与调用契约：
   - 环境变量 ``MINDMAP_LLM_MODE`` / ``MINDMAP_LLM_BASE_URL`` /
     ``MINDMAP_LLM_API_KEY`` / ``MINDMAP_LLM_MODEL`` / ``MINDMAP_LLM_MODEL_DEEP``
   - 页面「模型服务」设置落本地文件，逐字段回落环境变量（改完立即生效、不重启）
@@ -22,7 +22,7 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from typing import Any
 
-# ---- 与 genai-mindmap 同名的环境变量（换机器只照抄变量名，不照抄值） ----
+# ---- 环境变量（换机器只照抄变量名，不照抄值） ----
 MODE_ENV = "MINDMAP_LLM_MODE"            # demo | model
 BASE_ENV = "MINDMAP_LLM_BASE_URL"
 KEY_ENV = "MINDMAP_LLM_API_KEY"
@@ -220,7 +220,7 @@ def chat(system: str, user: str, *, max_tokens: int = DEFAULT_MAX_TOKENS,
 def parse_model_json(text: str) -> Any:
     """容错解析模型输出的 JSON：去掉 ```json 围栏、截取首尾花括号、修尾随逗号。
 
-    对应 genai-mindmap 的 ``parse_model_json``；导图 JSON 常被模型包在 Markdown 里，
+    导图 JSON 常被模型包在 Markdown 里，
     或在末尾多一个逗号，直接 json.loads 会把一次可用生成判成失败。
     """
     s = text.strip()

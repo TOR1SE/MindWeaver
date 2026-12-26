@@ -37,7 +37,7 @@ def annotate_knowledge(root: Node, threshold: float = 0.5,
     知识库是**另一套独立逻辑**：节点参考链接只由 ``links.attach`` 的网页搜索
     实时产出（origin=web_search）。反过来，网页搜索到的资料由用户选择性
     「转化为知识库」收藏进 ``KB``；知识库自带的静态文献绝不反向塞给导图节点，
-    避免出现「一点关系也没有」的课程方向文献被挂到节点上。
+    避免出现「一点关系也没有」的无关文献被挂到节点上。
     ``bank`` 仅为兼容既有调用签名保留，不参与处理。
     """
     hits: list[dict] = []
@@ -94,7 +94,7 @@ def run_pipeline(path: str, params: dict | None = None) -> dict:
     p = merged_params(params)
     blocks, meta = parse_file(path)
     root = build_tree(blocks, p["strategy"])
-    # 复用 genai-mindmap 的「写一句主题」：主题直接作为中心主题，不必改材料
+    # 「写一句主题」：主题直接作为中心主题，不必改材料
     title = str(p.get("title") or "").strip()
     if title:
         root.label = title[:80]

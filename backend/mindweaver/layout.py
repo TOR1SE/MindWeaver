@@ -1,6 +1,6 @@
 """自动布局：树形分层 + 力导向微调 + 布局质量指标。
 
-支持三种图型（对齐 genai-mindmap 的多图型能力）：
+支持三种图型：
 mindmap 思维导图 / flowchart 流程图 / fishbone 鱼骨图。
 """
 from __future__ import annotations

@@ -7,30 +7,28 @@ import {
   createTask, directionAdd, directionDelete, exportUrl, generateKnowledgeTask,
   generatePrompt, generateStream, getTask, importDiagram, knowledgeAdd, knowledgeAnswer,
   knowledgeDelete, knowledgeDirections, knowledgeGet, knowledgeList, knowledgeStats,
-  knowledgeUpdate, linkKnowledge, listTasks, liveReferences, masteryData, modelStatus,
-  practiceCheck, practiceGenerate, referenceAdd, referenceDelete, referenceUpdate,
+  knowledgeUpdate, linkKnowledge, listTasks, liveReferences, modelStatus,
+  referenceAdd, referenceDelete, referenceUpdate,
   refreshReferences, saveModelSettings, submitText, supportedFormats, taskConversation,
-  taskReport, testModel, updateNodes, uploadDocument,
+  testModel, updateNodes, uploadDocument,
 } from './api'
 import type { FormatsResult } from './api'
 import type {
-  AIGenerateBody, AnswerData, ChatContext, ChatMessage, ChatSession, CheckResult,
+  AIGenerateBody, AnswerData, ChatContext, ChatMessage, ChatSession,
   ConversationTurn, Direction, ExternalHit, ExternalInfo, GenerateStartEvent, KnowledgeItem, LayoutNode,
-  MasteryData, MindNode, MindPatch, ModelStatus, PracticeBank, Project, ReferenceItem,
-  RefWrite, ReportData, SourceDiagnostic, StageEvent, TaskData,
+  MindNode, MindPatch, ModelStatus, ReferenceItem,
+  RefWrite, SourceDiagnostic, StageEvent, TaskData,
 } from './types'
 
-type Tab = 'node' | 'knowledge' | 'web' | 'refs' | 'practice' | 'report' | 'chat' | 'stats'
-type Fmt = 'svg' | 'markdown' | 'json' | 'references/markdown' | 'report/markdown' | 'radar'
+type Tab = 'node' | 'knowledge' | 'web' | 'refs' | 'chat' | 'stats'
+type Fmt = 'svg' | 'markdown' | 'json' | 'references/markdown'
 
 // 导出元信息：文件名后缀、扩展名、MIME 与提示文案
 const EXPORT_META: Record<Fmt, { label: string; suffix: string; ext: string; mime: string }> = {
   svg: { label: 'SVG 矢量图', suffix: '导图', ext: 'svg', mime: 'image/svg+xml' },
   markdown: { label: 'Markdown 大纲', suffix: '大纲', ext: 'md', mime: 'text/markdown' },
   'references/markdown': { label: '参考链接清单', suffix: '参考链接', ext: 'md', mime: 'text/markdown' },
-  'report/markdown': { label: '五维评测报告', suffix: '评测报告', ext: 'md', mime: 'text/markdown' },
   json: { label: 'JSON 任务数据', suffix: '任务数据', ext: 'json', mime: 'application/json' },
-  radar: { label: '五维雷达图', suffix: '雷达图', ext: 'svg', mime: 'image/svg+xml' },
 }
 
 interface SaveFileHandle {
@@ -228,7 +226,7 @@ function showPanel(t: Tab) {
   status.value = `已展开右侧属性面板：${PANEL_NAMES[t]}`
 }
 const PANEL_NAMES: Record<Tab, string> = { node: '节点', knowledge: '知识库', web: '网页搜索',
-  refs: '资料', practice: '巩固练习与掌握度', report: '五维可解释评测',
+  refs: '资料',
   stats: '项目统计与质量指标', chat: '对话' }
 function zoomStep(f: number) { canvasRef.value?.stepZoom(f); showZoomMenu.value = false }
 function zoomFit() { canvasRef.value?.fitView(); showZoomMenu.value = false }
@@ -275,19 +273,7 @@ const kbDetail = ref<KnowledgeItem | null>(null)
 const answerQuery = ref('')
 const answer = ref<AnswerData | null>(null)
 const refLinks = ref<ReferenceItem[]>([])
-const refProjects = ref<Project[]>([])
 const linkKid = ref('')
-
-// 练习与掌握度
-const practiceKid = ref('K12')
-const bank = ref<PracticeBank | null>(null)
-const answers = ref<Record<string, unknown>>({})
-const checkResults = ref<Record<string, CheckResult>>({})
-const masters = ref<MasteryData | null>(null)
-
-// 评测
-const report = ref<ReportData | null>(null)
-const radarUrl = computed(() => task.value ? exportUrl(task.value.id, 'radar') : '')
 
 // 模型服务与三段式 AI 生成
 const model = ref<ModelStatus | null>(null)
@@ -452,7 +438,7 @@ async function showGenerationChat() {
 const showKbEdit = ref(false)
 const kbEditMode = ref<'add' | 'edit'>('add')
 const kbForm = ref({ name: '', summary: '', direction: '', difficulty: 2,
-  key_tech: '', prerequisites: '', related: '', projects: '' })
+  key_tech: '', prerequisites: '', related: '' })
 const kbMsg = ref('')
 const showRefEdit = ref(false)
 const refEditMode = ref<'add' | 'edit'>('add')
@@ -460,7 +446,6 @@ const refForm = ref<RefWrite & { original_url?: string }>({ title: '', url: '', 
 const showDirBox = ref(false)
 const dirForm = ref({ id: '', name: '', tech: '', scene: '' })
 const kbDataMsg = ref('')
-const showExplanations = ref<Record<string, boolean>>({})
 
 // ---- AI 多轮对话 ----
 const sessions = ref<ChatSession[]>([])
@@ -720,7 +705,6 @@ function applyTask(r: TaskData) {
   collapsed.value = new Set()
   history.value = []
   future.value = []
-  report.value = null
   genConversation.value = r.generation?.conversation ?? []
   // 启动导图就带参考资料：本次网页搜索收到的链接自动填进「网页搜索」页，无需再点一次检索
   const ext = r.generation?.external
@@ -819,8 +803,7 @@ function exportName(fmt: Fmt): string {
 }
 
 async function fetchExport(fmt: Fmt): Promise<Blob> {
-  // radar 默认内联给页面 <img> 用，下载时显式带 download=1 取附件响应
-  const url = exportUrl(task.value!.id, fmt) + (fmt === 'radar' ? '?download=1' : '')
+  const url = exportUrl(task.value!.id, fmt)
   const r = await fetch(url)
   if (!r.ok) throw new Error(`服务端返回 HTTP ${r.status}`)
   return r.blob()
@@ -888,7 +871,6 @@ async function loadKnowledge() {
     model.value = await modelStatus()
     const r = await allReferences()
     refLinks.value = r.links
-    refProjects.value = r.projects
   } catch (e) { status.value = '知识点库加载失败：' + msg(e) }
 }
 async function refreshKbList() {
@@ -899,7 +881,6 @@ async function selectKnowledge(kid: string) {
   try {
     kbDetail.value = await knowledgeGet(kid)
     linkKid.value = kid
-    practiceKid.value = kid
   } catch (e) { status.value = '读取知识点失败：' + msg(e) }
 }
 async function doAnswer() {
@@ -923,38 +904,6 @@ async function linkToNode() {
   finally { busy.value = false }
 }
 
-// ---- 练习 ----
-function goPractice(kid?: string) {
-  if (kid) practiceKid.value = kid
-  tab.value = 'practice'
-  loadPractice()
-}
-async function loadPractice() {
-  try {
-    bank.value = await practiceGenerate(practiceKid.value)
-    answers.value = {}
-    checkResults.value = {}
-    masters.value = await masteryData()
-  } catch (e) { status.value = '练习生成失败：' + msg(e) }
-}
-async function submit(qid: string, qtype: string) {
-  try {
-    const a = answers.value[qid]
-    const r = await practiceCheck(practiceKid.value, qid, a === undefined ? (qtype === 'short' ? '' : -1) : a)
-    checkResults.value = { ...checkResults.value, [qid]: r }
-    masters.value = await masteryData()
-    status.value = r.correct ? '回答正确，掌握度已更新' : '回答有误，参考答案与查证链接已显示'
-  } catch (e) { status.value = '判定失败：' + msg(e) }
-}
-
-// ---- 评测 ----
-async function loadReport() {
-  if (!task.value) return
-  try {
-    report.value = await taskReport(task.value.id)
-  } catch (e) { status.value = '评测加载失败：' + msg(e) }
-}
-
 // ---- 知识库管理：知识点 / 参考链接 / 方向的增删改查 ----
 function splitList(s: string): string[] {
   return s.split(/[,，、;；\n]/).map(x => x.trim()).filter(Boolean)
@@ -966,7 +915,6 @@ async function reloadKb(selectId?: string) {
     kbItems.value = await knowledgeList(kbDirection.value, kbQuery.value)
     const r = await allReferences()
     refLinks.value = r.links
-    refProjects.value = r.projects
     const id = selectId ?? kbDetail.value?.id
     if (id) kbDetail.value = await knowledgeGet(id)
   } catch (e) { status.value = '知识库刷新失败：' + msg(e) }
@@ -974,7 +922,7 @@ async function reloadKb(selectId?: string) {
 function openKbNew() {
   kbEditMode.value = 'add'
   kbForm.value = { name: '', summary: '', direction: dirs.value[0]?.id ?? 'agent',
-    difficulty: 2, key_tech: '', prerequisites: '', related: '', projects: '' }
+    difficulty: 2, key_tech: '', prerequisites: '', related: '' }
   kbMsg.value = ''
   showKbEdit.value = true
 }
@@ -984,8 +932,7 @@ function openKbEdit() {
   kbEditMode.value = 'edit'
   kbForm.value = { name: k.name, summary: k.summary, direction: k.direction,
     difficulty: k.difficulty, key_tech: k.key_tech.join('、'),
-    prerequisites: k.prerequisites.join('、'), related: k.related.join('、'),
-    projects: k.projects.join('、') }
+    prerequisites: k.prerequisites.join('、'), related: k.related.join('、') }
   kbMsg.value = ''
   showKbEdit.value = true
 }
@@ -993,8 +940,7 @@ async function saveKb() {
   const f = kbForm.value
   const payload = { name: f.name.trim(), summary: f.summary.trim(), direction: f.direction,
     difficulty: Number(f.difficulty), key_tech: splitList(f.key_tech),
-    prerequisites: splitList(f.prerequisites), related: splitList(f.related),
-    projects: splitList(f.projects) }
+    prerequisites: splitList(f.prerequisites), related: splitList(f.related) }
   kbMsg.value = '正在保存…'
   try {
     const r = kbEditMode.value === 'add'
@@ -1163,11 +1109,6 @@ async function deleteChat() {
 }
 
 watch(tab, (t) => {
-  if (t === 'report') loadReport()
-  if (t === 'practice') {
-    if (!bank.value) loadPractice()
-    else if (!masters.value) masteryData().then(d => masters.value = d).catch(() => {})
-  }
   if (t === 'chat') loadSessions()
 })
 watch([kbDirection, kbQuery], refreshKbList)
@@ -1299,8 +1240,6 @@ onMounted(async () => {
             <button :disabled="!task || exportBusy" @click="doExport('svg')">SVG 矢量图</button>
             <button :disabled="!task || exportBusy" @click="doExport('markdown')">Markdown 大纲</button>
             <button :disabled="!task || exportBusy" @click="doExport('references/markdown')">参考链接清单</button>
-            <button :disabled="!task || exportBusy" @click="doExport('report/markdown')">五维评测报告</button>
-            <button :disabled="!task || exportBusy" @click="doExport('radar')">五维雷达图</button>
             <button :disabled="!task || exportBusy" @click="doExport('json')">JSON 任务数据</button>
           </div>
         </div>
@@ -1329,8 +1268,6 @@ onMounted(async () => {
             <button @click="showPanel('refs')">资料</button>
             <button @click="showPanel('web')">网页搜索</button>
             <button @click="showPanel('knowledge')">知识库</button>
-            <button @click="showPanel('practice')">巩固练习与掌握度</button>
-            <button @click="showPanel('report')">五维可解释评测</button>
             <button @click="showPanel('stats')">项目统计与质量指标</button>
             <button @click="showGenerationChat">查看生成对话</button>
             <button @click="showOutline = true">打开大纲</button>
@@ -1534,8 +1471,6 @@ onMounted(async () => {
             <button class="tab-more" @click="menu('more')">更多 <span class="caret">⌄</span></button>
             <div v-if="showMore" class="menu right" @click="closeMenus">
               <div class="menu-title">更多面板</div>
-              <button @click="tab = 'practice'">巩固练习与掌握度</button>
-              <button @click="tab = 'report'">五维可解释评测</button>
               <button @click="tab = 'stats'">项目统计与质量指标</button>
               <button @click="showGenerationChat">查看生成对话</button>
               <button @click="showOutline = true">打开大纲</button>
@@ -1648,16 +1583,8 @@ onMounted(async () => {
               <button class="mini" @click="deleteRef(r.url)">删</button>
             </div>
             <div class="btns"><button @click="openRefNew">＋ 新增参考链接</button></div>
-            <h3>课程参考项目可借鉴点</h3>
-            <div v-for="p in kbDetail.reference_projects ?? []" :key="p.name" class="card">
-              <a class="link" :href="p.url" target="_blank" rel="noopener">{{ p.name }}</a>
-              <small>{{ p.stack }}</small>
-              <ul><li v-for="(b, i) in p.borrow" :key="i">{{ b }}</li></ul>
-            </div>
-            <p v-if="!kbDetail.reference_projects?.length" class="hint">该知识点未标注参考项目。</p>
             <div class="btns">
               <button @click="generateKnowledge(kbDetail.direction)">按本方向生成导图</button>
-              <button @click="goPractice(kbDetail?.id)">生成巩固练习</button>
             </div>
             <h3>离线知识点问答</h3>
             <div class="filters">
@@ -1675,7 +1602,7 @@ onMounted(async () => {
         <!-- 网页搜索 -->
         <template v-else-if="tab === 'web'">
           <h3>网页搜索 <span class="tag live">参考资料从这里来</span> <span class="tag live">国内信源优先</span></h3>
-          <p class="hint">与 genai-mindmap 同款逻辑：参考资料是<b>网页搜索得来的真实网页</b>，且<b>国内信源优先</b>——
+          <p class="hint">参考资料是<b>网页搜索得来的真实网页</b>，且<b>国内信源优先</b>——
             360 搜索（取 data-mdurl 原始地址）、必应中国 cn.bing.com、DeepSeek Web Search 排在最前，Bing 国际版与学术源只作补充；
             命中按站点域名标「国内 / 境外」，国内站点在候选排序与配额里优先占位，节点定向补检索同样先走国内源。
             生成导图时第 ④ 阶段按主题与各分支定向检索并交给模型挂到节点；URL 只来自搜索结果，模型绝不自己写地址。
@@ -1739,7 +1666,7 @@ onMounted(async () => {
 
           <div class="card">
             <b>知识库：独立的一套逻辑</b>
-            <p class="hint">知识库里是<b>你自己搜到并选择性收藏</b>的资料（可增删改查、可用来出练习），
+            <p class="hint">知识库里是<b>你自己搜到并选择性收藏</b>的资料（可增删改查、可作检索问答），
               不参与导图节点的参考链接挂载；收藏来源会打「⭐ 由网页搜索转化」。</p>
             <div class="btns"><button @click="tab = 'knowledge'">打开知识库管理</button></div>
           </div>
@@ -1811,77 +1738,7 @@ onMounted(async () => {
                 <small>{{ (r.directions ?? []).map(dirName).join('、') }}</small>
               </a>
             </div>
-            <h3>课程参考项目（{{ refProjects.length }}）</h3>
-            <div v-for="p in refProjects" :key="p.name" class="card">
-              <a class="link" :href="p.url" target="_blank" rel="noopener">{{ p.name }}</a>
-              <small>{{ p.stack }}</small>
-              <ul><li v-for="(b, i) in p.borrow" :key="i">{{ b }}</li></ul>
-            </div>
           </details>
-        </template>
-        <!-- 练习与掌握度 -->
-        <template v-else-if="tab === 'practice'">
-          <h3>巩固练习与掌握度</h3>
-          <div class="filters">
-            <select v-model="practiceKid" class="sel wide">
-              <option v-for="k in kbItems" :key="k.id" :value="k.id">{{ k.id }} {{ k.name }}</option>
-            </select>
-            <button @click="loadPractice">生成 3 道同类题</button>
-          </div>
-          <p class="hint" v-if="masters">已练习 {{ masters.stats.practiced }} / {{ masters.stats.total_knowledge }} 个知识点，
-            已掌握 {{ masters.stats.mastered }} 个，平均掌握度 {{ masters.stats.average_mastery }}</p>
-          <div v-for="(q, i) in bank?.questions ?? []" :key="q.qid" class="card">
-            <b>{{ i + 1 }}. {{ q.question }}</b>
-            <template v-if="q.type === 'single'">
-              <label v-for="(o, j) in q.options ?? []" :key="j" class="opt">
-                <input type="radio" :name="q.qid" :value="j" v-model="answers[q.qid]" /> {{ o }}
-              </label>
-            </template>
-            <textarea v-else v-model="answers[q.qid]" class="wide" rows="3" placeholder="结合参考链接简述" />
-            <div class="btns"><button @click="submit(q.qid, q.type)">提交判定</button></div>
-            <div v-if="checkResults[q.qid]" class="explain">
-              <p class="hint" :class="checkResults[q.qid].correct ? 'ok' : 'bad'">
-                {{ checkResults[q.qid].correct ? '回答正确' : '回答有误' }} · 参考答案：{{ checkResults[q.qid].answer }}
-              </p>
-              <p class="hint"><b>解析注释</b>：{{ checkResults[q.qid].explanation }}</p>
-              <p class="hint">判定依据：{{ checkResults[q.qid].evidence }}
-                <template v-if="checkResults[q.qid].keywords_hit?.length">
-                  · 命中关键词：{{ checkResults[q.qid].keywords_hit?.join('、') }}</template>
-              </p>
-            </div>
-            <div class="btns">
-              <button class="mini" @click="showExplanations = { ...showExplanations, [q.qid]: !showExplanations[q.qid] }">
-                {{ showExplanations[q.qid] ? '收起解析' : '查看解析注释（不判分）' }}
-              </button>
-            </div>
-            <p v-if="showExplanations[q.qid]" class="snippet">{{ q.explanation }}</p>
-            <div v-for="(r, j) in q.references" :key="j">
-              <a class="link" :href="r.url" target="_blank" rel="noopener">{{ r.title }}</a>
-            </div>
-          </div>
-        </template>
-        <!-- 五维评测 -->
-        <template v-else-if="tab === 'report'">
-          <h3>五维可解释评测</h3>
-          <template v-if="report">
-            <div class="radar"><img :src="radarUrl" alt="五维能力雷达" /></div>
-            <div class="kv"><span>综合得分</span><b>{{ report.total }}</b></div>
-            <div class="kv"><span>重点关注</span><b>{{ report.focus.name }}</b></div>
-            <p class="hint">{{ report.focus.action }}</p>
-            <table class="rep">
-              <thead><tr><th>维度</th><th>得分</th><th>权重</th></tr></thead>
-              <tbody>
-                <tr v-for="d in report.dimensions" :key="d.name">
-                  <td>{{ d.name }}<small>{{ d.evidence }}</small></td>
-                  <td>{{ d.score }}</td><td>{{ d.weight }}</td>
-                </tr>
-              </tbody>
-            </table>
-            <h3>能力覆盖</h3>
-            <p class="hint">{{ report.capabilities.join(' · ') }}</p>
-            <div class="btns"><button :disabled="exportBusy" title="选择保存位置后下载" @click="doExport('report/markdown')">导出评测报告</button></div>
-          </template>
-          <p v-else class="hint">生成导图后显示五维评测与雷达图。</p>
         </template>
         <!-- 收敛后的统计指标 -->
         <template v-else-if="tab === 'stats'">
@@ -1924,7 +1781,7 @@ onMounted(async () => {
         </div>
         <h3>知识库</h3>
         <p class="hint">{{ kbStats.knowledge_count ?? 0 }} 个知识点 · {{ kbStats.direction_count ?? 0 }} 个方向 ·
-          {{ kbStats.reference_link_count ?? 0 }} 条参考链接 · {{ kbStats.reference_project_count ?? 0 }} 个课程参考项目</p>
+          {{ kbStats.reference_link_count ?? 0 }} 条参考链接</p>
         <h3>节点合并日志</h3>
         <p class="hint">{{ task?.merge_log?.length ? `合并 ${task.merge_log.length} 个近似节点` : '无近似节点合并' }}</p>
         <ul v-if="task?.merge_log?.length" class="log">
@@ -1950,7 +1807,7 @@ onMounted(async () => {
 
     <div v-if="showText" class="modal" @click.self="showText = false">
       <div class="modal-box">
-        <h3>粘贴材料（复用 genai-mindmap 的「材料」输入范式）</h3>
+        <h3>粘贴材料</h3>
         <textarea v-model="pasted" rows="14"
                   placeholder="# 中心主题&#10;## 一级分支&#10;- 要点一&#10;- 要点二&#10;正文行会作为最近的要点说明"></textarea>
         <p class="hint">用 # / ## / ### 或缩进列表表示层级；文字会先落盘为临时资料。
@@ -1966,7 +1823,7 @@ onMounted(async () => {
 
     <div v-if="showModel" class="modal" @click.self="showModel = false">
       <div class="modal-box model-box">
-        <h3>模型服务（复用 genai-mindmap 的 Chat Completions 兼容配置）</h3>
+        <h3>模型服务（OpenAI Chat Completions 兼容配置）</h3>
         <p class="hint">需要 Chat Completions 兼容的<b>文本</b>模型：Base URL、API Key、模型名三项齐全后 AI 生成才可用。
           图片/视频专用端点不能用于导图生成。密钥只回显打码值，保存在本地 data/model_settings.json。</p>
         <label class="field">Base URL
@@ -2014,7 +1871,6 @@ onMounted(async () => {
         <label class="field">关键技术（顿号/逗号分隔）<input v-model="kbForm.key_tech" /></label>
         <label class="field">前置知识点 ID<input v-model="kbForm.prerequisites" placeholder="K01、K02" /></label>
         <label class="field">关联知识点 ID<input v-model="kbForm.related" /></label>
-        <label class="field">参考项目名<input v-model="kbForm.projects" /></label>
         <p class="hint" :class="kbMsg.includes('失败') ? 'bad' : 'ok'">{{ kbMsg }}</p>
         <div class="btns">
           <button class="primary" @click="saveKb">保存</button>
@@ -2026,7 +1882,7 @@ onMounted(async () => {
     <div v-if="showRefEdit" class="modal" @click.self="showRefEdit = false">
       <div class="modal-box model-box">
         <h3>{{ refEditMode === 'add' ? '新增参考链接' : '编辑参考链接' }}</h3>
-        <p class="hint">链接挂在知识点 {{ kbDetail?.id }} {{ kbDetail?.name }} 下，保存后立即出现在知识点详情、参考链接总表与练习查证依据里。</p>
+        <p class="hint">链接挂在知识点 {{ kbDetail?.id }} {{ kbDetail?.name }} 下，保存后立即出现在知识点详情与参考链接总表里。</p>
         <label class="field">标题<input v-model="refForm.title" /></label>
         <label class="field">URL<input v-model="refForm.url" placeholder="https://..." /></label>
         <label class="field">类型
@@ -2290,7 +2146,6 @@ h3:first-child { margin-top: 0; }
 .card b { font-size: 11px; }
 .card ul { margin: 6px 0 0; padding-left: 16px; color: #656c76; line-height: 1.7; }
 .opt { display: block; font-size: 11px; margin: 5px 0; line-height: 1.6; color: #565d67; }
-.radar { text-align: center; } .radar img { width: 240px; height: 240px; }
 .rep { width: 100%; border-collapse: collapse; font-size: 10px; }
 .rep th, .rep td { border-bottom: 1px solid var(--line); padding: 6px 4px; text-align: left; vertical-align: top; }
 .rep small { display: block; color: #aab1ba; line-height: 1.5; margin-top: 2px; }

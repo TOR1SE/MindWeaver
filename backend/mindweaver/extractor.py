@@ -15,7 +15,7 @@ URL_RE = re.compile(r"https?://[^\s)）\]】>、，,;；\"'<>]+")
 
 
 def extract_refs(text: str) -> list[dict]:
-    """从资料中抽取真实参考链接，作为可核验的节点引用（genai-mindmap 的 source_refs 思路）。"""
+    """从资料中抽取真实参考链接，作为可核验的节点引用（节点的 source_ref 出处字段）。"""
     refs: list[dict] = []
     seen: set[str] = set()
     for line in (text or "").splitlines():

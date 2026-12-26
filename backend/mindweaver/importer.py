@@ -1,13 +1,13 @@
 """外部导图导入：格式检测 → 解析器表 → 统一归一化 → 走同一条布局/知识关联流水线。
 
-复用课程参考项目 genai-mindmap 的 `app/importing/` 思路（detect → PARSERS →
-normalize，且「只解析、不落库，结果标为未保存」），用标准库实现，不引入其
-PostgreSQL / pydantic 契约依赖。支持 6 种格式：
+按 detect → PARSERS → normalize 三步处理（只解析、不落库，
+结果标为未保存），纯标准库实现，支持 6 种格式：
+
 
     json（MindWeaver 导出） / markdown 大纲 / opml / xmind / freemind / puml
 
-产出与 `pipeline.run_pipeline` 同构的字典，因此 REST 层、画布、导出、五维评测
-都能直接复用，不需要为导入单开一条链路。
+产出与 `pipeline.run_pipeline` 同构的字典，因此 REST 层、画布、导出
+都能直接复用。
 """
 from __future__ import annotations
 

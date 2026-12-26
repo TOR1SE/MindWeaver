@@ -1,4 +1,4 @@
-"""综合评测：结构抽取、布局质量、知识点检索、引用覆盖、多图型与评测报告。
+"""综合评测：结构抽取、布局质量、知识点检索、引用覆盖与多图型一致性。
 
 所有数字均由本项目在本机真实执行采集，输出到 eval/result.json。
 """
@@ -14,16 +14,15 @@ sys.path.insert(0, str(ROOT))
 
 from backend.mindweaver.knowledge import KB
 from backend.mindweaver.pipeline import run_pipeline
-from backend.mindweaver.report import evaluate as evaluate_report
 
 DATA = ROOT / "eval" / "labeled_samples.json"
 RESULT = ROOT / "eval" / "result.json"
 KB_SAMPLE = str(ROOT / "samples" / "AI知识点导览.md")
 QUERIES = [
-    ("引用溯源", "K12"), ("RAG", "K10"), ("掌握度", "K37"),
-    ("目标检测", "K20"), ("MCP", "K03"), ("工作流编排", "K04"),
-    ("信息抽取", "K11"), ("SSE", "K36"), ("OCR", "K35"),
-    ("Transformer", "K31"), ("自动化测试", "K14"), ("ELO", "K39"),
+    ("提示工程", "K01"), ("思维链", "K02"), ("函数调用", "K03"),
+    ("文档解析", "K04"), ("重排序", "K05"), ("引用溯源", "K06"),
+    ("智能体循环", "K07"), ("MCP", "K08"), ("工作流编排", "K09"),
+    ("需求分析", "K10"), ("自动化测试", "K11"), ("可观测性", "K12"),
 ]
 
 
@@ -83,14 +82,11 @@ def main() -> None:
     kb_res = run_pipeline(KB_SAMPLE)
     kb_m = kb_res["layout"].metrics
 
-    # 三种图型一致性与报告完整性
+    # 三种图型一致性
     shape_ok = True
     for sh in ("mindmap", "flowchart", "fishbone"):
         m = run_pipeline(KB_SAMPLE, {"shape": sh})["layout"].metrics
         shape_ok = shape_ok and m["overlap_pairs"] == 0 and m["crossing_edges"] == 0
-    task = {"id": "eval", "source": "AI知识点导览.md", "metrics": kb_m,
-            "structure": kb_res["root"].to_dict(), "layout": kb_res["layout"].to_dict()}
-    rep = evaluate_report(task)
 
     summary = {
         "sample_count": len(rows),
@@ -107,13 +103,10 @@ def main() -> None:
         "reference_link_count": len(kb_res["references"]),
         "knowledge_hit_count": len(kb_res["knowledge_hits"]),
         "shape_consistency": 1.0 if shape_ok else 0.0,
-        "report_total": rep["total"],
-        "report_dimension_count": len(rep["dimensions"]),
     }
     RESULT.write_text(json.dumps({
         "summary": summary, "samples": rows,
         "knowledge_queries": [{"query": q, "expected": e, "got": g} for q, e, g in hits],
-        "report_dimensions": [{"name": d["name"], "score": d["score"]} for d in rep["dimensions"]],
     }, ensure_ascii=False, indent=2), encoding="utf-8")
 
     print("MindWeaver 综合评测结果")
@@ -128,7 +121,6 @@ def main() -> None:
     print(f"  知识点覆盖率      : {summary['knowledge_coverage']}")
     print(f"  参考链接 / 命中   : {summary['reference_link_count']} / {summary['knowledge_hit_count']}")
     print(f"  三图型一致性      : {summary['shape_consistency']}")
-    print(f"  五维报告总分      : {summary['report_total']}")
     print(f"  明细已写入        : {RESULT}")
 
 

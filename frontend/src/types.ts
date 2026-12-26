@@ -158,41 +158,26 @@ export interface ReferenceItem {
   origin?: string; source?: string; source_label?: string
   collected_at?: string; reason?: string; score?: number; snippet?: string
 }
-export interface Project { name: string; url: string; stack: string; borrow: string[]; knowledge: string[] }
 export interface Direction { id: string; name: string; tech: string; scene: string; count: number }
 export interface KnowledgeItem {
   id: string; name: string; direction: string; summary: string; key_tech: string[]
   difficulty: number; prerequisites: string[]; related: string[]
-  references: ReferenceItem[]; projects: string[]
-  direction_name?: string; related_items?: KnowledgeItem[]; reference_projects?: Project[]
+  references: ReferenceItem[]
+  direction_name?: string; related_items?: KnowledgeItem[]
   origin?: string; collected_at?: string
 }
 export interface CollectResult { mode: 'new' | 'existing'; knowledge: KnowledgeItem; reference: ReferenceItem }
 export interface AnswerHit {
   id: string; name: string; score: number; direction: string; direction_name: string
-  evidence: string; key_tech: string[]; references: ReferenceItem[]; projects: string[]
+  evidence: string; key_tech: string[]; references: ReferenceItem[]
 }
 export interface AnswerData { question: string; offline: boolean; strategy: string; hits: AnswerHit[] }
-export interface Question {
-  qid: string; type: 'single' | 'short'; question: string; options?: string[]
-  answer_index?: number; keywords?: string[]; reference_answer?: string
-  evidence: string; explanation?: string; references: ReferenceItem[]
-}
-export interface PracticeBank { knowledge: string; name: string; direction: string; offline: boolean; questions: Question[] }
-export interface MasteryItem { knowledge_id: string; attempts: number; correct: number; mastery: number; status: string }
-export interface MasteryStats { practiced: number; total_knowledge: number; coverage: number; mastered: number; average_mastery: number; per_direction: Record<string, number> }
-export interface MasteryData { items: MasteryItem[]; stats: MasteryStats }
-export interface CheckResult {
-  qid: string; correct: boolean; answer: string; references: ReferenceItem[]; mastery: MasteryItem
-  explanation?: string; evidence?: string; keywords?: string[]; keywords_hit?: string[]
-  knowledge?: string; name?: string; type?: string
-}
 
 // ---- 知识库增删改查 ----
 export interface KnowledgeWrite {
   id?: string; name: string; summary: string; direction: string; difficulty: number
   key_tech?: string[]; prerequisites?: string[]; related?: string[]
-  references?: ReferenceItem[]; projects?: string[]
+  references?: ReferenceItem[]
 }
 export interface RefWrite { title: string; url: string; type: string }
 
@@ -232,5 +217,3 @@ export interface ChatApplyResult {
   references: Reference[]; applied: number; skipped: string[]
   added_ids?: string[]; anchor?: string; fixes?: string[]; web_search?: PatchWebSearch | null
 }
-export interface Dimension { name: string; score: number; weight: number; evidence: string; action: string }
-export interface ReportData { task_id: string; source: string; shape: string; total: number; dimensions: Dimension[]; focus: { name: string; action: string }; capabilities: string[] }

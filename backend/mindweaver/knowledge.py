@@ -1,6 +1,6 @@
-"""AI 知识点库：七方向知识点、真实参考链接、离线检索与出处问答。
+"""AI 知识点库：分方向知识点、参考链接、离线检索与出处问答。
 
-数据来源：backend/data/ai_knowledge.json（按课程选题简介七大方向整理）。
+数据来源：backend/data/ai_knowledge.json（内置一套通用示例知识点，可在界面增删改查）。
 检索完全用标准库实现（字符 bigram + TF-IDF 余弦），不调用任何在线模型。
 """
 from __future__ import annotations
@@ -48,14 +48,19 @@ class KnowledgeBase:
         self.path = Path(path) if path else DEFAULT_DATA
         # 历史收藏可能带网页源的 HTML 实体，载入即清洗，练习/问答/导出不再出现乱码
         self.data = clean_obj(json.loads(self.path.read_text(encoding="utf-8")))
+        # 兼容旧数据：去掉已废弃的 legacy 字段（reference_projects / course / source）
+        self.data.pop("reference_projects", None)
+        self.data.pop("course", None)
+        self.data.pop("source", None)
+        for item in self.data.get("knowledge", []):
+            item.pop("projects", None)
         self._reindex()
 
     def _reindex(self) -> None:
-        """增删改后重建内存索引：检索、问答、练习、评测共用同一份实例。"""
+        """增删改后重建内存索引：检索、问答、导图生成共用同一份实例。"""
         self.items: list[dict] = self.data["knowledge"]
         self.by_id = {k["id"]: k for k in self.items}
         self.dir_by_id = {d["id"]: d for d in self.data["directions"]}
-        self.projects: list[dict] = self.data["reference_projects"]
         self._vecs = {k["id"]: _grams(self._text(k)) for k in self.items}
         # 文档频率用于 IDF 加权，稀疏但确定
         df: Counter = Counter()
@@ -135,14 +140,13 @@ class KnowledgeBase:
                     "evidence": h["summary"],
                     "key_tech": h["key_tech"],
                     "references": h["references"],
-                    "projects": h["projects"],
                 }
                 for h in hits
             ],
         }
 
     def references(self) -> dict:
-        """全部参考链接总表：知识点文献 + 5 个课程参考项目。"""
+        """全部参考链接总表：各知识点下的参考文献去重汇总。"""
         seen: dict[str, dict] = {}
         for k in self.items:
             for r in k["references"]:
@@ -166,9 +170,7 @@ class KnowledgeBase:
         return {
             "total_links": len(links),
             "total_knowledge": len(self.items),
-            "total_projects": len(self.projects),
             "directions": self.directions(),
-            "projects": self.projects,
             "links": links,
         }
 
@@ -180,7 +182,6 @@ class KnowledgeBase:
             "knowledge_count": len(self.items),
             "direction_count": len(self.data["directions"]),
             "reference_link_count": refs["total_links"],
-            "reference_project_count": len(self.projects),
             "reference_types": dict(types),
             "per_direction": {d["id"]: by_dir[d["id"]] for d in self.data["directions"]},
             "avg_references_per_item": round(
@@ -208,17 +209,12 @@ class KnowledgeBase:
                 for r in k["references"]:
                     lines.append(f"- 参考链接：{r['title']} {r['url']}")
                 lines.append("")
-        lines.append("## 课程参考项目")
-        for p in self.projects:
-            lines.append(f"- {p['name']}：{p['url']}（{p['stack']}）")
-            for b in p["borrow"]:
-                lines.append(f"  - 可借鉴：{b}")
         return "\n".join(lines) + "\n"
 
     # ---------------- 知识库增删改查（页面管理用） ----------------
 
     ITEM_FIELDS = ("name", "summary", "direction", "difficulty", "key_tech",
-                   "prerequisites", "related", "references", "projects")
+                   "prerequisites", "related", "references")
     # 收藏自实时检索的链接保留出处元数据，界面据此标「⭐ 已收藏」，导出/练习查证也可用
     META_KEYS = ("origin", "source", "source_label", "collected_at",
                  "reason", "score", "snippet")
@@ -241,7 +237,7 @@ class KnowledgeBase:
         out = dict(base) if base else {"id": "", "name": "", "summary": "",
                                       "direction": "", "difficulty": 2,
                                       "key_tech": [], "prerequisites": [],
-                                      "related": [], "references": [], "projects": []}
+                                      "related": [], "references": []}
         for f in self.ITEM_FIELDS:
             if f not in payload or payload[f] is None:
                 continue
@@ -447,7 +443,7 @@ class KnowledgeBase:
             "id": kid, "name": (decode_entities(name).strip() if isinstance(name, str) else "") or title[:40],
             "summary": (snippet or f"收藏自 {source_label} 的实时检索资料：{title}")[:200],
             "direction": did, "difficulty": 2, "key_tech": [], "prerequisites": [],
-            "related": [], "references": [ref], "projects": [],
+            "related": [], "references": [ref],
         })
         item["id"] = kid
         item["origin"] = "collected"
