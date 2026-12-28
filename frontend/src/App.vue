@@ -517,7 +517,8 @@ async function loadModel() {
   try { model.value = await modelStatus() }
   catch (e) { status.value = '模型状态读取失败：' + msg(e) }
 }
-function openModel() {
+async function openModel() {
+  if (!model.value) await loadModel()
   if (model.value) {
     mBase.value = model.value.base_url
     mModel.value = model.value.model
@@ -1183,6 +1184,7 @@ watch(() => task.value?.structure?.label, v => {
 watch(docTabs, saveTabs, { deep: true })
 
 onMounted(async () => {
+  await loadModel()
   await loadKnowledge()
   await selectKnowledge('K12')
   await loadSessions()
